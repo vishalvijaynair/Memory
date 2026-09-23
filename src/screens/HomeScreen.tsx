@@ -1,0 +1,141 @@
+import React, { useState } from 'react';
+import {
+  View,
+  StyleSheet,
+  useWindowDimensions,
+  Alert,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Header } from '../components/Header';
+import { MemoryCard, CardType } from '../components/MemoryCard';
+import { AddButton } from '../components/AddButton';
+import { AddModal } from '../components/AddModal';
+import { NoteIcon } from '../components/icons/NoteIcon';
+import { TaskIcon } from '../components/icons/TaskIcon';
+import { EventIcon } from '../components/icons/EventIcon';
+import { GoalIcon } from '../components/icons/GoalIcon';
+import colors from '../constants/colors';
+import { commonStyles, METRICS } from '../constants/styles';
+
+export const HomeScreen: React.FC = () => {
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [modalVisible, setModalVisible] = useState(false);
+
+  // Dynamic responsive grid metrics
+  const horizontalPadding = METRICS.paddingHorizontal;
+  const gap = METRICS.cardGap;
+  const cardWidth = (width - horizontalPadding * 2 - gap) / 2;
+  const cardHeight = Math.round(cardWidth * 1.25);
+
+  const todayDate = new Date().getDate();
+
+  const handleCardPress = (type: CardType) => {
+    const titles: Record<CardType, string> = {
+      notes: 'Notes',
+      tasks: 'Tasks',
+      events: 'Events',
+      goals: 'Goals',
+    };
+    Alert.alert(titles[type], `Opening ${titles[type]}...`);
+  };
+
+  const handleSelectCreateType = (type: 'note' | 'task' | 'event' | 'goal') => {
+    Alert.alert('Create ' + type.toUpperCase(), `Ready to create a new ${type}!`);
+  };
+
+  return (
+    <View
+      style={[
+        commonStyles.screenContainer,
+        {
+          paddingTop: insets.top + 4,
+          paddingBottom: insets.bottom + 8,
+        },
+      ]}
+    >
+      {/* Top Header */}
+      <Header
+        hasUnreadNotifications={true}
+        onPressNotifications={() =>
+          Alert.alert('Notifications', 'You have 1 reminder for today.')
+        }
+      />
+
+      {/* 2x2 Cards Grid */}
+      <View style={[styles.gridContainer, { paddingHorizontal: horizontalPadding }]}>
+        {/* Row 1: Notes & Tasks */}
+        <View style={[styles.row, { gap }]}>
+          <MemoryCard
+            type="notes"
+            title="Notes"
+            icon={<NoteIcon size={cardWidth * 0.46} />}
+            width={cardWidth}
+            height={cardHeight}
+            onPress={() => handleCardPress('notes')}
+          />
+          <MemoryCard
+            type="tasks"
+            title="Tasks"
+            icon={<TaskIcon size={cardWidth * 0.46} />}
+            width={cardWidth}
+            height={cardHeight}
+            onPress={() => handleCardPress('tasks')}
+          />
+        </View>
+
+        {/* Row 2: Events & Goals */}
+        <View style={[styles.row, { gap }]}>
+          <MemoryCard
+            type="events"
+            title="Events"
+            icon={<EventIcon size={cardWidth * 0.46} day={todayDate} />}
+            width={cardWidth}
+            height={cardHeight}
+            onPress={() => handleCardPress('events')}
+          />
+          <MemoryCard
+            type="goals"
+            title="Goals"
+            icon={<GoalIcon size={cardWidth * 0.46} />}
+            width={cardWidth}
+            height={cardHeight}
+            onPress={() => handleCardPress('goals')}
+          />
+        </View>
+      </View>
+
+      {/* Bottom Centered Floating Action Button (+) */}
+      <View style={styles.fabContainer}>
+        <AddButton onPress={() => setModalVisible(true)} size={76} />
+      </View>
+
+      {/* Quick Add Modal */}
+      <AddModal
+        visible={modalVisible}
+        onClose={() => setModalVisible(false)}
+        onSelectType={handleSelectCreateType}
+      />
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  gridContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: METRICS.cardGap,
+    paddingVertical: 12,
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  fabContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: 16,
+    paddingTop: 8,
+  },
+});
