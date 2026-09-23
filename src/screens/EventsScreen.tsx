@@ -82,7 +82,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         <EmptyState
           icon={<EventIcon size={72} day={new Date().getDate()} />}
           title="No events scheduled"
-          description="Keep track of meetings, dinners, birthdays, and scheduled plans."
+          description="Keep track of meetings, key milestones, gatherings, and scheduled plans."
           buttonLabel="Schedule an Event"
           accentColor={colors.EVENTS_GLOW}
           onAction={() => {

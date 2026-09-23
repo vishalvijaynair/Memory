@@ -13,8 +13,10 @@ import {
 } from 'react-native';
 import { EventIcon } from '../icons/EventIcon';
 import { CloseIcon } from '../icons/CloseIcon';
+import { ListFormattingBar } from '../common/ListFormattingBar';
+import { DateTimeSelector } from '../common/DateTimePickerModal';
 import colors from '../../constants/colors';
-import { commonStyles, METRICS } from '../../constants/styles';
+import { METRICS } from '../../constants/styles';
 import { EventItem } from '../../types';
 
 interface CreateEventModalProps {
@@ -31,35 +33,35 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
   initialData,
 }) => {
   const [title, setTitle] = useState('');
+  const [location, setLocation] = useState('');
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
-  const [location, setLocation] = useState('');
   const [notes, setNotes] = useState('');
 
   useEffect(() => {
     if (initialData) {
       setTitle(initialData.title);
-      setDate(initialData.date || '');
-      setTime(initialData.time || '');
       setLocation(initialData.location || '');
+      setDate(initialData.date);
+      setTime(initialData.time || '');
       setNotes(initialData.notes || '');
     } else {
       setTitle('');
-      setDate('Today');
-      setTime('7:00 PM');
       setLocation('');
+      setDate('');
+      setTime('');
       setNotes('');
     }
   }, [initialData, visible]);
 
   const handleSave = () => {
-    if (!title.trim()) return;
+    if (!title.trim() || !date.trim()) return;
     onSave({
       id: initialData?.id || Date.now().toString(),
       title: title.trim(),
-      date: date.trim() || 'Today',
-      time: time.trim() || undefined,
       location: location.trim() || undefined,
+      date: date.trim(),
+      time: time.trim() || undefined,
       notes: notes.trim() || undefined,
       createdAt: initialData?.createdAt || Date.now(),
     });
@@ -100,55 +102,47 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
 
                 <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>
                   {/* Title Input */}
-                  <Text style={styles.inputLabel}>Event Name</Text>
+                  <Text style={styles.inputLabel}>Event Title</Text>
                   <TextInput
                     style={styles.titleInput}
-                    placeholder="e.g., Birthday Party, Team Sync..."
+                    placeholder="e.g., Team Sync, Birthday Dinner, Flight..."
                     placeholderTextColor={colors.TEXT_MUTED}
                     value={title}
                     onChangeText={setTitle}
                     maxLength={100}
                   />
 
-                  {/* Date and Time Row */}
-                  <View style={styles.row}>
-                    <View style={styles.halfCol}>
-                      <Text style={styles.inputLabel}>Date</Text>
-                      <TextInput
-                        style={styles.titleInput}
-                        placeholder="e.g. Tomorrow"
-                        placeholderTextColor={colors.TEXT_MUTED}
-                        value={date}
-                        onChangeText={setDate}
-                      />
-                    </View>
-                    <View style={styles.halfCol}>
-                      <Text style={styles.inputLabel}>Time</Text>
-                      <TextInput
-                        style={styles.titleInput}
-                        placeholder="e.g. 7:00 PM"
-                        placeholderTextColor={colors.TEXT_MUTED}
-                        value={time}
-                        onChangeText={setTime}
-                      />
-                    </View>
-                  </View>
+                  {/* Separate Date & Time Picker */}
+                  <DateTimeSelector
+                    date={date}
+                    time={time}
+                    onChangeDate={setDate}
+                    onChangeTime={setTime}
+                    accentColor={colors.EVENTS_GLOW}
+                    dateLabel="Event Date *"
+                    timeLabel="Event Time"
+                  />
 
-                  {/* Location */}
-                  <Text style={styles.inputLabel}>Location (Optional)</Text>
+                  {/* Location Input */}
+                  <Text style={styles.inputLabel}>Location / Link (Optional)</Text>
                   <TextInput
                     style={styles.titleInput}
-                    placeholder="e.g., Central Park, Zoom..."
+                    placeholder="e.g., Downtown Bistro or Zoom link..."
                     placeholderTextColor={colors.TEXT_MUTED}
                     value={location}
                     onChangeText={setLocation}
                   />
 
-                  {/* Notes */}
-                  <Text style={styles.inputLabel}>Notes (Optional)</Text>
+                  {/* Notes & Agenda with List Formatting */}
+                  <Text style={styles.inputLabel}>Agenda & Notes (Optional)</Text>
+                  <ListFormattingBar
+                    text={notes}
+                    onChangeText={setNotes}
+                    accentColor={colors.EVENTS_GLOW}
+                  />
                   <TextInput
                     style={styles.descInput}
-                    placeholder="Add reminders, agenda, or attendees..."
+                    placeholder="Add agenda items, reminders, or details..."
                     placeholderTextColor={colors.TEXT_MUTED}
                     value={notes}
                     onChangeText={setNotes}
@@ -170,10 +164,10 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                   <TouchableOpacity
                     style={[
                       styles.saveBtn,
-                      { opacity: !title.trim() ? 0.6 : 1 },
+                      { opacity: !title.trim() || !date.trim() ? 0.6 : 1 },
                     ]}
                     onPress={handleSave}
-                    disabled={!title.trim()}
+                    disabled={!title.trim() || !date.trim()}
                     activeOpacity={0.8}
                   >
                     <Text style={styles.saveBtnText}>
@@ -237,18 +231,11 @@ const styles = StyleSheet.create({
   formScroll: {
     marginBottom: 20,
   },
-  row: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  halfCol: {
-    flex: 1,
-  },
   inputLabel: {
     fontSize: 14,
     fontWeight: '600',
     color: colors.TEXT_MUTED,
-    marginBottom: 8,
+    marginBottom: 6,
     marginTop: 12,
   },
   titleInput: {
@@ -269,7 +256,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     color: colors.WHITE,
     fontSize: 15,
-    minHeight: 70,
+    minHeight: 90,
     borderWidth: 1,
     borderColor: colors.BORDER_ROW,
   },

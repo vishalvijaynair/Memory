@@ -13,6 +13,7 @@ export interface TaskItem {
   description?: string;
   completed: boolean;
   dueDate?: string;
+  dueTime?: string;
   hasReminder?: boolean;
   createdAt: number;
 }

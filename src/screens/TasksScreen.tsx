@@ -121,7 +121,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
         <EmptyState
           icon={<TaskIcon size={72} />}
           title={filter === 'completed' ? 'No completed tasks' : 'No tasks yet'}
-          description="Keep track of your daily to-dos, errands, and responsibilities."
+          description="Organize your daily priorities, focus tasks, and action items."
           buttonLabel="Add a Task"
           accentColor={colors.TASKS_GLOW}
           onAction={() => {
@@ -168,8 +168,10 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                   {item.title}
                 </Text>
 
-                {item.dueDate ? (
-                  <Text style={styles.dueDateText}>⏰ {item.dueDate}</Text>
+                {(item.dueDate || item.dueTime) ? (
+                  <Text style={styles.dueDateText}>
+                    ⏰ {item.dueDate || ""}{item.dueDate && item.dueTime ? " • " : ""}{item.dueTime || ""}
+                  </Text>
                 ) : null}
               </TouchableOpacity>
 

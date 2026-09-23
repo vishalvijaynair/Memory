@@ -90,7 +90,7 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
         <EmptyState
           icon={<NoteIcon size={72} />}
           title="No notes yet"
-          description="Capture your thoughts, book recommendations, and things you want to remember."
+          description="Capture your brainstorms, brilliant ideas, insights, and reflections."
           buttonLabel="Create a Note"
           accentColor={colors.NOTES_GLOW}
           onAction={() => {

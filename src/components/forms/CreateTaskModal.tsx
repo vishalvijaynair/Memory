@@ -14,8 +14,10 @@ import {
 } from 'react-native';
 import { TaskIcon } from '../icons/TaskIcon';
 import { CloseIcon } from '../icons/CloseIcon';
+import { ListFormattingBar } from '../common/ListFormattingBar';
+import { DateTimeSelector } from '../common/DateTimePickerModal';
 import colors from '../../constants/colors';
-import { commonStyles, METRICS } from '../../constants/styles';
+import { METRICS } from '../../constants/styles';
 import { TaskItem } from '../../types';
 
 interface CreateTaskModalProps {
@@ -34,6 +36,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState('');
+  const [dueTime, setDueTime] = useState('');
   const [hasReminder, setHasReminder] = useState(true);
 
   useEffect(() => {
@@ -41,11 +44,13 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       setTitle(initialData.title);
       setDescription(initialData.description || '');
       setDueDate(initialData.dueDate || '');
+      setDueTime(initialData.dueTime || '');
       setHasReminder(initialData.hasReminder ?? true);
     } else {
       setTitle('');
       setDescription('');
       setDueDate('');
+      setDueTime('');
       setHasReminder(true);
     }
   }, [initialData, visible]);
@@ -57,6 +62,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       title: title.trim(),
       description: description.trim() || undefined,
       dueDate: dueDate.trim() || undefined,
+      dueTime: dueTime.trim() || undefined,
       hasReminder,
       completed: initialData?.completed || false,
       createdAt: initialData?.createdAt || Date.now(),
@@ -98,31 +104,37 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
 
                 <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>
                   {/* Title Input */}
-                  <Text style={styles.inputLabel}>What do you need to do?</Text>
+                  <Text style={styles.inputLabel}>Task Title</Text>
                   <TextInput
                     style={styles.titleInput}
-                    placeholder="e.g., Buy groceries, call doctor..."
+                    placeholder="What needs to be accomplished?"
                     placeholderTextColor={colors.TEXT_MUTED}
                     value={title}
                     onChangeText={setTitle}
                     maxLength={100}
                   />
 
-                  {/* Due Date Input */}
-                  <Text style={styles.inputLabel}>When (Due Time)</Text>
-                  <TextInput
-                    style={styles.titleInput}
-                    placeholder="e.g., Today at 6:00 PM, Tomorrow..."
-                    placeholderTextColor={colors.TEXT_MUTED}
-                    value={dueDate}
-                    onChangeText={setDueDate}
+                  {/* Separate Date & Time Picker */}
+                  <DateTimeSelector
+                    date={dueDate}
+                    time={dueTime}
+                    onChangeDate={setDueDate}
+                    onChangeTime={setDueTime}
+                    accentColor={colors.TASKS_GLOW}
+                    dateLabel="Due Date"
+                    timeLabel="Due Time"
                   />
 
-                  {/* Description Input */}
-                  <Text style={styles.inputLabel}>Additional Notes (Optional)</Text>
+                  {/* Description / Action items input with List Formatting */}
+                  <Text style={styles.inputLabel}>Action Items & Notes (Optional)</Text>
+                  <ListFormattingBar
+                    text={description}
+                    onChangeText={setDescription}
+                    accentColor={colors.TASKS_GLOW}
+                  />
                   <TextInput
                     style={styles.descInput}
-                    placeholder="Add any extra details..."
+                    placeholder="Add steps, bullet points, or context..."
                     placeholderTextColor={colors.TEXT_MUTED}
                     value={description}
                     onChangeText={setDescription}
@@ -229,7 +241,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: colors.TEXT_MUTED,
-    marginBottom: 8,
+    marginBottom: 6,
     marginTop: 12,
   },
   titleInput: {
@@ -250,7 +262,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     color: colors.WHITE,
     fontSize: 15,
-    minHeight: 80,
+    minHeight: 90,
     borderWidth: 1,
     borderColor: colors.BORDER_ROW,
   },

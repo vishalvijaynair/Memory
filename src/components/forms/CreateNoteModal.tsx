@@ -13,8 +13,9 @@ import {
 } from 'react-native';
 import { NoteIcon } from '../icons/NoteIcon';
 import { CloseIcon } from '../icons/CloseIcon';
+import { ListFormattingBar } from '../common/ListFormattingBar';
 import colors from '../../constants/colors';
-import { commonStyles, METRICS } from '../../constants/styles';
+import { METRICS } from '../../constants/styles';
 import { NoteItem } from '../../types';
 
 interface CreateNoteModalProps {
@@ -47,7 +48,7 @@ export const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
     if (!title.trim() && !content.trim()) return;
     onSave({
       id: initialData?.id || Date.now().toString(),
-      title: title.trim() || 'Untitled Note',
+      title: title.trim() || 'Untitled Idea',
       content: content.trim(),
       createdAt: initialData?.createdAt || Date.now(),
       updatedAt: Date.now(),
@@ -89,21 +90,26 @@ export const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
 
                 <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>
                   {/* Title Input */}
-                  <Text style={styles.inputLabel}>Title</Text>
+                  <Text style={styles.inputLabel}>Title / Idea</Text>
                   <TextInput
                     style={styles.titleInput}
-                    placeholder="e.g., Book recommendations, ideas..."
+                    placeholder="e.g., App ideas, Brainstorming, Insights, Reflections..."
                     placeholderTextColor={colors.TEXT_MUTED}
                     value={title}
                     onChangeText={setTitle}
                     maxLength={100}
                   />
 
-                  {/* Content Input */}
-                  <Text style={styles.inputLabel}>Note Details</Text>
+                  {/* Content Input & Formatting Bar */}
+                  <Text style={styles.inputLabel}>Details & Thoughts</Text>
+                  <ListFormattingBar
+                    text={content}
+                    onChangeText={setContent}
+                    accentColor={colors.NOTES_GLOW}
+                  />
                   <TextInput
                     style={styles.contentInput}
-                    placeholder="Write what you want to remember..."
+                    placeholder="Jot down your thoughts, ideas, or discussion points..."
                     placeholderTextColor={colors.TEXT_MUTED}
                     value={content}
                     onChangeText={setContent}
@@ -125,7 +131,7 @@ export const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
                   <TouchableOpacity
                     style={[
                       styles.saveBtn,
-                      { opacity: (!title.trim() && !content.trim()) ? 0.6 : 1 },
+                      { opacity: !title.trim() && !content.trim() ? 0.6 : 1 },
                     ]}
                     onPress={handleSave}
                     disabled={!title.trim() && !content.trim()}
@@ -196,7 +202,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: colors.TEXT_MUTED,
-    marginBottom: 8,
+    marginBottom: 6,
     marginTop: 12,
   },
   titleInput: {
@@ -205,7 +211,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     color: colors.WHITE,
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '600',
     borderWidth: 1,
     borderColor: colors.BORDER_ROW,
@@ -217,7 +223,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     color: colors.WHITE,
     fontSize: 15,
-    minHeight: 120,
+    minHeight: 140,
     borderWidth: 1,
     borderColor: colors.BORDER_ROW,
   },

@@ -13,8 +13,10 @@ import {
 } from 'react-native';
 import { GoalIcon } from '../icons/GoalIcon';
 import { CloseIcon } from '../icons/CloseIcon';
+import { ListFormattingBar } from '../common/ListFormattingBar';
+import { DateTimeSelector } from '../common/DateTimePickerModal';
 import colors from '../../constants/colors';
-import { commonStyles, METRICS } from '../../constants/styles';
+import { METRICS } from '../../constants/styles';
 import { GoalItem, GoalMilestone } from '../../types';
 
 interface CreateGoalModalProps {
@@ -50,21 +52,23 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
       setTargetDate('');
       setProgress(0);
       setMilestones([]);
+      setNewMilestoneText('');
     }
-    setNewMilestoneText('');
   }, [initialData, visible]);
 
   const handleAddMilestone = () => {
     if (!newMilestoneText.trim()) return;
-    setMilestones([
-      ...milestones,
-      { id: Date.now().toString(), title: newMilestoneText.trim(), completed: false },
-    ]);
+    const newM: GoalMilestone = {
+      id: Date.now().toString(),
+      title: newMilestoneText.trim(),
+      completed: false,
+    };
+    setMilestones((prev) => [...prev, newM]);
     setNewMilestoneText('');
   };
 
   const handleRemoveMilestone = (id: string) => {
-    setMilestones(milestones.filter((m) => m.id !== id));
+    setMilestones((prev) => prev.filter((m) => m.id !== id));
   };
 
   const handleSave = () => {
@@ -115,24 +119,24 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
 
                 <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>
                   {/* Title Input */}
-                  <Text style={styles.inputLabel}>What is your goal?</Text>
+                  <Text style={styles.inputLabel}>Goal Title</Text>
                   <TextInput
                     style={styles.titleInput}
-                    placeholder="e.g., Run 10K, Read 12 Books, Learn Swift..."
+                    placeholder="e.g., Learn a new language, Run 10K, Launch Project..."
                     placeholderTextColor={colors.TEXT_MUTED}
                     value={title}
                     onChangeText={setTitle}
                     maxLength={100}
                   />
 
-                  {/* Target Date */}
-                  <Text style={styles.inputLabel}>Target Achievement Date</Text>
-                  <TextInput
-                    style={styles.titleInput}
-                    placeholder="e.g., End of year, Dec 2026..."
-                    placeholderTextColor={colors.TEXT_MUTED}
-                    value={targetDate}
-                    onChangeText={setTargetDate}
+                  {/* Target Date Picker */}
+                  <DateTimeSelector
+                    date={targetDate}
+                    onChangeDate={setTargetDate}
+                    onChangeTime={() => {}}
+                    showTime={false}
+                    accentColor={colors.GOALS_GLOW}
+                    dateLabel="Target Completion Date (Optional)"
                   />
 
                   {/* Current Progress selector */}
@@ -160,11 +164,16 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
                     ))}
                   </View>
 
-                  {/* Description Input */}
-                  <Text style={styles.inputLabel}>Motivation / Notes (Optional)</Text>
+                  {/* Description / Motivation Input with List Formatting */}
+                  <Text style={styles.inputLabel}>Vision & Motivation (Optional)</Text>
+                  <ListFormattingBar
+                    text={description}
+                    onChangeText={setDescription}
+                    accentColor={colors.GOALS_GLOW}
+                  />
                   <TextInput
                     style={styles.descInput}
-                    placeholder="Why does this goal matter to you?..."
+                    placeholder="Why does this goal matter to you? Key success factors..."
                     placeholderTextColor={colors.TEXT_MUTED}
                     value={description}
                     onChangeText={setDescription}
@@ -173,10 +182,11 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
                   />
 
                   {/* Milestones Section */}
-                  <Text style={styles.inputLabel}>Key Milestones / Steps</Text>
-                  {milestones.map((m) => (
+                  <Text style={styles.inputLabel}>Key Milestones / Action Steps</Text>
+                  {milestones.map((m, index) => (
                     <View key={m.id} style={styles.milestoneRow}>
-                      <Text style={styles.milestoneText}>• {m.title}</Text>
+                      <Text style={styles.milestoneIndex}>{index + 1}.</Text>
+                      <Text style={styles.milestoneText}>{m.title}</Text>
                       <TouchableOpacity
                         onPress={() => handleRemoveMilestone(m.id)}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -189,7 +199,7 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
                   <View style={styles.addMilestoneBox}>
                     <TextInput
                       style={styles.milestoneInput}
-                      placeholder="Add a sub-goal or step..."
+                      placeholder="Add a milestone step..."
                       placeholderTextColor={colors.TEXT_MUTED}
                       value={newMilestoneText}
                       onChangeText={setNewMilestoneText}
@@ -199,7 +209,7 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
                       style={styles.addMilestoneBtn}
                       onPress={handleAddMilestone}
                     >
-                      <Text style={styles.addMilestoneBtnText}>Add</Text>
+                      <Text style={styles.addMilestoneBtnText}>Add Step</Text>
                     </TouchableOpacity>
                   </View>
                 </ScrollView>
@@ -288,7 +298,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: colors.TEXT_MUTED,
-    marginBottom: 8,
+    marginBottom: 6,
     marginTop: 12,
   },
   titleInput: {
@@ -327,19 +337,24 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     color: colors.WHITE,
     fontSize: 15,
-    minHeight: 70,
+    minHeight: 80,
     borderWidth: 1,
     borderColor: colors.BORDER_ROW,
   },
   milestoneRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
     backgroundColor: colors.MODAL_ROW_BG,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: METRICS.radiusSm,
     marginBottom: 8,
+    gap: 8,
+  },
+  milestoneIndex: {
+    color: colors.GOALS_GLOW,
+    fontWeight: '700',
+    fontSize: 14,
   },
   milestoneText: {
     color: colors.WHITE,
