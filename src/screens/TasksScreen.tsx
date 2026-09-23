@@ -29,7 +29,8 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
-  const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [tasks, setTasks] = useState<TaskItem[]>(() => StorageService.getTasksSync() || []);
+  const [loading, setLoading] = useState<boolean>(() => !StorageService.getTasksSync());
   const [filter, setFilter] = useState<'all' | 'pending' | 'completed'>('all');
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
@@ -41,6 +42,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   const loadTasks = async () => {
     const list = await StorageService.getTasks();
     setTasks(list);
+    setLoading(false);
   };
 
   const handleToggleTask = async (id: string) => {
@@ -113,7 +115,9 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
         ))}
       </View>
 
-      {filteredTasks.length === 0 ? (
+      {loading ? (
+        <View style={styles.loadingContainer} />
+      ) : filteredTasks.length === 0 ? (
         <EmptyState
           icon={<TaskIcon size={72} />}
           title={filter === 'completed' ? 'No completed tasks' : 'No tasks yet'}
@@ -196,6 +200,9 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
+  loadingContainer: {
+    flex: 1,
+  },
   filterRow: {
     flexDirection: 'row',
     paddingHorizontal: METRICS.paddingHorizontal,

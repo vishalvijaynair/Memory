@@ -28,7 +28,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
-  const [events, setEvents] = useState<EventItem[]>([]);
+  const [events, setEvents] = useState<EventItem[]>(() => StorageService.getEventsSync() || []);
+  const [loading, setLoading] = useState<boolean>(() => !StorageService.getEventsSync());
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
   const [editingEvent, setEditingEvent] = useState<EventItem | null>(null);
 
@@ -39,6 +40,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const loadEvents = async () => {
     const list = await StorageService.getEvents();
     setEvents(list);
+    setLoading(false);
   };
 
   const handleSaveEvent = async (eventData: Partial<EventItem>) => {
@@ -74,7 +76,9 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         }}
       />
 
-      {events.length === 0 ? (
+      {loading ? (
+        <View style={styles.loadingContainer} />
+      ) : events.length === 0 ? (
         <EmptyState
           icon={<EventIcon size={72} day={new Date().getDate()} />}
           title="No events scheduled"
@@ -151,6 +155,9 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
+  loadingContainer: {
+    flex: 1,
+  },
   listContent: {
     paddingHorizontal: METRICS.paddingHorizontal,
     paddingTop: 8,

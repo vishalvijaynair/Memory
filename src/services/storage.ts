@@ -8,75 +8,74 @@ const STORAGE_KEYS = {
   GOALS: '@memory_goals',
 };
 
-// Initial Seed Data if empty so the user sees beautiful examples immediately
-const SEED_NOTES: NoteItem[] = [
-  {
-    id: 'seed-note-1',
-    title: 'Project Memory Ideas',
-    content: 'Remember what matters. Manage your time. Keep it offline-first and simple with 3D aesthetic cards.',
-    createdAt: Date.now() - 3600000 * 4,
-    updatedAt: Date.now() - 3600000 * 4,
-  },
-];
+// In-memory cache for instant zero-lag access
+let notesCache: NoteItem[] | null = null;
+let tasksCache: TaskItem[] | null = null;
+let eventsCache: EventItem[] | null = null;
+let goalsCache: GoalItem[] | null = null;
 
-const SEED_TASKS: TaskItem[] = [
-  {
-    id: 'seed-task-1',
-    title: 'Buy groceries for dinner',
-    description: 'Milk, bread, tomatoes, fresh basil',
-    completed: false,
-    dueDate: 'Today at 6:00 PM',
-    hasReminder: true,
-    createdAt: Date.now() - 3600000 * 2,
-  },
-  {
-    id: 'seed-task-2',
-    title: 'Review weekly goals',
-    completed: true,
-    createdAt: Date.now() - 3600000 * 8,
-  },
-];
-
-const SEED_EVENTS: EventItem[] = [
-  {
-    id: 'seed-event-1',
-    title: 'Family Dinner',
-    location: 'Downtown Bistro',
-    date: 'Tomorrow',
-    time: '7:30 PM',
-    notes: 'Table booked for 4 people',
-    createdAt: Date.now() - 3600000 * 5,
-  },
-];
-
-const SEED_GOALS: GoalItem[] = [
-  {
-    id: 'seed-goal-1',
-    title: 'Run a 10K Marathon',
-    description: 'Train consistently 3 times a week',
-    targetDate: 'Dec 2026',
-    progress: 45,
-    milestones: [
-      { id: 'm1', title: 'Run 3km without stopping', completed: true },
-      { id: 'm2', title: 'Complete 5km under 30 mins', completed: true },
-      { id: 'm3', title: 'Complete 8km trial run', completed: false },
-    ],
-    createdAt: Date.now() - 3600000 * 12,
-  },
-];
+// Helper to filter out legacy seed items if any exist in storage
+const filterSeedItems = <T extends { id: string }>(items: T[]): T[] => {
+  return items.filter((item) => !item.id.startsWith('seed-'));
+};
 
 export const StorageService = {
+  // Preload all storage keys in parallel on startup
+  async preloadAll(): Promise<void> {
+    await Promise.all([
+      this.getNotes(),
+      this.getTasks(),
+      this.getEvents(),
+      this.getGoals(),
+    ]);
+  },
+
+  // Synchronous cache getters
+  getNotesSync(): NoteItem[] | null {
+    return notesCache;
+  },
+  getTasksSync(): TaskItem[] | null {
+    return tasksCache;
+  },
+  getEventsSync(): EventItem[] | null {
+    return eventsCache;
+  },
+  getGoalsSync(): GoalItem[] | null {
+    return goalsCache;
+  },
+
+  // Clear all data (reset app storage)
+  async clearAll(): Promise<void> {
+    notesCache = [];
+    tasksCache = [];
+    eventsCache = [];
+    goalsCache = [];
+    await Promise.all([
+      AsyncStorage.removeItem(STORAGE_KEYS.NOTES),
+      AsyncStorage.removeItem(STORAGE_KEYS.TASKS),
+      AsyncStorage.removeItem(STORAGE_KEYS.EVENTS),
+      AsyncStorage.removeItem(STORAGE_KEYS.GOALS),
+    ]);
+  },
+
   // NOTES
   async getNotes(): Promise<NoteItem[]> {
+    if (notesCache !== null) {
+      return notesCache;
+    }
     try {
       const data = await AsyncStorage.getItem(STORAGE_KEYS.NOTES);
       if (data) {
-        return JSON.parse(data);
+        const parsed: NoteItem[] = JSON.parse(data);
+        const cleaned = filterSeedItems(parsed);
+        notesCache = cleaned;
+        return cleaned;
       }
-      await AsyncStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(SEED_NOTES));
-      return SEED_NOTES;
+      notesCache = [];
+      return [];
     } catch (e) {
       console.error('Failed to get notes', e);
+      notesCache = [];
       return [];
     }
   },
@@ -92,11 +91,12 @@ export const StorageService = {
       } else {
         updated = [note, ...current];
       }
+      notesCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(updated));
       return updated;
     } catch (e) {
       console.error('Failed to save note', e);
-      return [];
+      return notesCache || [];
     }
   },
 
@@ -104,25 +104,33 @@ export const StorageService = {
     try {
       const current = await this.getNotes();
       const updated = current.filter((n) => n.id !== id);
+      notesCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(updated));
       return updated;
     } catch (e) {
       console.error('Failed to delete note', e);
-      return [];
+      return notesCache || [];
     }
   },
 
   // TASKS
   async getTasks(): Promise<TaskItem[]> {
+    if (tasksCache !== null) {
+      return tasksCache;
+    }
     try {
       const data = await AsyncStorage.getItem(STORAGE_KEYS.TASKS);
       if (data) {
-        return JSON.parse(data);
+        const parsed: TaskItem[] = JSON.parse(data);
+        const cleaned = filterSeedItems(parsed);
+        tasksCache = cleaned;
+        return cleaned;
       }
-      await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(SEED_TASKS));
-      return SEED_TASKS;
+      tasksCache = [];
+      return [];
     } catch (e) {
       console.error('Failed to get tasks', e);
+      tasksCache = [];
       return [];
     }
   },
@@ -138,11 +146,12 @@ export const StorageService = {
       } else {
         updated = [task, ...current];
       }
+      tasksCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
       return updated;
     } catch (e) {
       console.error('Failed to save task', e);
-      return [];
+      return tasksCache || [];
     }
   },
 
@@ -152,11 +161,12 @@ export const StorageService = {
       const updated = current.map((t) =>
         t.id === id ? { ...t, completed: !t.completed } : t
       );
+      tasksCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
       return updated;
     } catch (e) {
       console.error('Failed to toggle task', e);
-      return [];
+      return tasksCache || [];
     }
   },
 
@@ -164,25 +174,33 @@ export const StorageService = {
     try {
       const current = await this.getTasks();
       const updated = current.filter((t) => t.id !== id);
+      tasksCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
       return updated;
     } catch (e) {
       console.error('Failed to delete task', e);
-      return [];
+      return tasksCache || [];
     }
   },
 
   // EVENTS
   async getEvents(): Promise<EventItem[]> {
+    if (eventsCache !== null) {
+      return eventsCache;
+    }
     try {
       const data = await AsyncStorage.getItem(STORAGE_KEYS.EVENTS);
       if (data) {
-        return JSON.parse(data);
+        const parsed: EventItem[] = JSON.parse(data);
+        const cleaned = filterSeedItems(parsed);
+        eventsCache = cleaned;
+        return cleaned;
       }
-      await AsyncStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(SEED_EVENTS));
-      return SEED_EVENTS;
+      eventsCache = [];
+      return [];
     } catch (e) {
       console.error('Failed to get events', e);
+      eventsCache = [];
       return [];
     }
   },
@@ -198,11 +216,12 @@ export const StorageService = {
       } else {
         updated = [event, ...current];
       }
+      eventsCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(updated));
       return updated;
     } catch (e) {
       console.error('Failed to save event', e);
-      return [];
+      return eventsCache || [];
     }
   },
 
@@ -210,25 +229,33 @@ export const StorageService = {
     try {
       const current = await this.getEvents();
       const updated = current.filter((ev) => ev.id !== id);
+      eventsCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(updated));
       return updated;
     } catch (e) {
       console.error('Failed to delete event', e);
-      return [];
+      return eventsCache || [];
     }
   },
 
   // GOALS
   async getGoals(): Promise<GoalItem[]> {
+    if (goalsCache !== null) {
+      return goalsCache;
+    }
     try {
       const data = await AsyncStorage.getItem(STORAGE_KEYS.GOALS);
       if (data) {
-        return JSON.parse(data);
+        const parsed: GoalItem[] = JSON.parse(data);
+        const cleaned = filterSeedItems(parsed);
+        goalsCache = cleaned;
+        return cleaned;
       }
-      await AsyncStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(SEED_GOALS));
-      return SEED_GOALS;
+      goalsCache = [];
+      return [];
     } catch (e) {
       console.error('Failed to get goals', e);
+      goalsCache = [];
       return [];
     }
   },
@@ -244,11 +271,12 @@ export const StorageService = {
       } else {
         updated = [goal, ...current];
       }
+      goalsCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(updated));
       return updated;
     } catch (e) {
       console.error('Failed to save goal', e);
-      return [];
+      return goalsCache || [];
     }
   },
 
@@ -258,11 +286,12 @@ export const StorageService = {
       const updated = current.map((g) =>
         g.id === id ? { ...g, progress: Math.min(100, Math.max(0, progress)) } : g
       );
+      goalsCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(updated));
       return updated;
     } catch (e) {
       console.error('Failed to update goal progress', e);
-      return [];
+      return goalsCache || [];
     }
   },
 
@@ -270,11 +299,12 @@ export const StorageService = {
     try {
       const current = await this.getGoals();
       const updated = current.filter((g) => g.id !== id);
+      goalsCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(updated));
       return updated;
     } catch (e) {
       console.error('Failed to delete goal', e);
-      return [];
+      return goalsCache || [];
     }
   },
 };

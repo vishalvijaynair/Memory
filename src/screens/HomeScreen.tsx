@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   StyleSheet,
@@ -14,6 +14,8 @@ import { NoteIcon } from '../components/icons/NoteIcon';
 import { TaskIcon } from '../components/icons/TaskIcon';
 import { EventIcon } from '../components/icons/EventIcon';
 import { GoalIcon } from '../components/icons/GoalIcon';
+import { StorageService } from '../services/storage';
+import { TaskItem } from '../types';
 import colors from '../constants/colors';
 import { commonStyles, METRICS } from '../constants/styles';
 import { ScreenType } from '../types';
@@ -26,6 +28,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [modalVisible, setModalVisible] = useState(false);
+  const [tasks, setTasks] = useState<TaskItem[]>(() => StorageService.getTasksSync() || []);
+
+  useEffect(() => {
+    StorageService.getTasks().then(setTasks);
+  }, []);
 
   // Dynamic responsive grid metrics
   const horizontalPadding = METRICS.paddingHorizontal;
@@ -49,6 +56,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
     onNavigate(screenMap[type], true);
   };
 
+  const pendingReminders = tasks.filter((t) => !t.completed && t.hasReminder);
+  const hasReminders = pendingReminders.length > 0;
+
+  const handleNotificationPress = () => {
+    if (hasReminders) {
+      Alert.alert(
+        'Reminders',
+        `You have ${pendingReminders.length} pending task reminder${
+          pendingReminders.length > 1 ? 's' : ''
+        }.`
+      );
+    } else {
+      Alert.alert('Notifications', 'You have no pending reminders.');
+    }
+  };
+
   return (
     <View
       style={[
@@ -61,10 +84,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
     >
       {/* Top Header */}
       <Header
-        hasUnreadNotifications={true}
-        onPressNotifications={() =>
-          Alert.alert('Notifications', 'You have 1 reminder for today.')
-        }
+        hasUnreadNotifications={hasReminders}
+        onPressNotifications={handleNotificationPress}
       />
 
       {/* 2x2 Cards Grid */}

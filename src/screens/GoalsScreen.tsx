@@ -29,7 +29,8 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
-  const [goals, setGoals] = useState<GoalItem[]>([]);
+  const [goals, setGoals] = useState<GoalItem[]>(() => StorageService.getGoalsSync() || []);
+  const [loading, setLoading] = useState<boolean>(() => !StorageService.getGoalsSync());
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
   const [editingGoal, setEditingGoal] = useState<GoalItem | null>(null);
 
@@ -40,6 +41,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
   const loadGoals = async () => {
     const list = await StorageService.getGoals();
     setGoals(list);
+    setLoading(false);
   };
 
   const handleSaveGoal = async (goalData: Partial<GoalItem>) => {
@@ -48,19 +50,25 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
     setEditingGoal(null);
   };
 
+  const handleQuickProgress = async (id: string, delta: number) => {
+    const goal = goals.find((g) => g.id === id);
+    if (!goal) return;
+    const newProgress = Math.min(100, Math.max(0, goal.progress + delta));
+    const updated = await StorageService.updateGoalProgress(id, newProgress);
+    setGoals(updated);
+  };
+
   const handleToggleMilestone = async (goalId: string, milestoneId: string) => {
     const goal = goals.find((g) => g.id === goalId);
-    if (!goal) return;
+    if (!goal || !goal.milestones) return;
 
     const updatedMilestones = goal.milestones.map((m) =>
       m.id === milestoneId ? { ...m, completed: !m.completed } : m
     );
 
-    // Auto calculate progress based on completed milestones if any exist
+    // Auto recalculate progress based on completed milestones
     const completedCount = updatedMilestones.filter((m) => m.completed).length;
-    const autoProgress = updatedMilestones.length > 0
-      ? Math.round((completedCount / updatedMilestones.length) * 100)
-      : goal.progress;
+    const autoProgress = Math.round((completedCount / updatedMilestones.length) * 100);
 
     const updatedGoal: GoalItem = {
       ...goal,
@@ -68,16 +76,8 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
       progress: autoProgress,
     };
 
-    const updated = await StorageService.saveGoal(updatedGoal);
-    setGoals(updated);
-  };
-
-  const handleQuickProgress = async (id: string, delta: number) => {
-    const goal = goals.find((g) => g.id === id);
-    if (!goal) return;
-    const newProgress = Math.min(100, Math.max(0, goal.progress + delta));
-    const updated = await StorageService.updateGoalProgress(id, newProgress);
-    setGoals(updated);
+    const updatedList = await StorageService.saveGoal(updatedGoal);
+    setGoals(updatedList);
   };
 
   const handleDeleteGoal = (id: string, title: string) => {
@@ -107,7 +107,9 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
         }}
       />
 
-      {goals.length === 0 ? (
+      {loading ? (
+        <View style={styles.loadingContainer} />
+      ) : goals.length === 0 ? (
         <EmptyState
           icon={<GoalIcon size={72} />}
           title="No goals set yet"
@@ -232,6 +234,9 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
+  loadingContainer: {
+    flex: 1,
+  },
   listContent: {
     paddingHorizontal: METRICS.paddingHorizontal,
     paddingTop: 8,

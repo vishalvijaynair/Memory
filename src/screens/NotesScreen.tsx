@@ -28,7 +28,8 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
-  const [notes, setNotes] = useState<NoteItem[]>([]);
+  const [notes, setNotes] = useState<NoteItem[]>(() => StorageService.getNotesSync() || []);
+  const [loading, setLoading] = useState<boolean>(() => !StorageService.getNotesSync());
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
   const [editingNote, setEditingNote] = useState<NoteItem | null>(null);
 
@@ -39,6 +40,7 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
   const loadNotes = async () => {
     const list = await StorageService.getNotes();
     setNotes(list);
+    setLoading(false);
   };
 
   const handleSaveNote = async (noteData: Partial<NoteItem>) => {
@@ -82,7 +84,9 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
         }}
       />
 
-      {notes.length === 0 ? (
+      {loading ? (
+        <View style={styles.loadingContainer} />
+      ) : notes.length === 0 ? (
         <EmptyState
           icon={<NoteIcon size={72} />}
           title="No notes yet"
@@ -147,6 +151,9 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
+  loadingContainer: {
+    flex: 1,
+  },
   listContent: {
     paddingHorizontal: METRICS.paddingHorizontal,
     paddingTop: 8,
