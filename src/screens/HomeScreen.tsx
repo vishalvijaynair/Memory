@@ -16,8 +16,13 @@ import { EventIcon } from '../components/icons/EventIcon';
 import { GoalIcon } from '../components/icons/GoalIcon';
 import colors from '../constants/colors';
 import { commonStyles, METRICS } from '../constants/styles';
+import { ScreenType } from '../types';
 
-export const HomeScreen: React.FC = () => {
+interface HomeScreenProps {
+  onNavigate: (screen: ScreenType, openCreate?: boolean) => void;
+}
+
+export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [modalVisible, setModalVisible] = useState(false);
@@ -31,17 +36,17 @@ export const HomeScreen: React.FC = () => {
   const todayDate = new Date().getDate();
 
   const handleCardPress = (type: CardType) => {
-    const titles: Record<CardType, string> = {
-      notes: 'Notes',
-      tasks: 'Tasks',
-      events: 'Events',
-      goals: 'Goals',
-    };
-    Alert.alert(titles[type], `Opening ${titles[type]}...`);
+    onNavigate(type);
   };
 
   const handleSelectCreateType = (type: 'note' | 'task' | 'event' | 'goal') => {
-    Alert.alert('Create ' + type.toUpperCase(), `Ready to create a new ${type}!`);
+    const screenMap: Record<string, ScreenType> = {
+      note: 'notes',
+      task: 'tasks',
+      event: 'events',
+      goal: 'goals',
+    };
+    onNavigate(screenMap[type], true);
   };
 
   return (
