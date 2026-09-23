@@ -2,6 +2,7 @@ import React from 'react';
 import {
   View,
   Text,
+  Image,
   StyleSheet,
   TouchableOpacity,
   Alert,
@@ -9,6 +10,8 @@ import {
 import { BellIcon } from './icons/BellIcon';
 import colors from '../constants/colors';
 import { typography, commonStyles } from '../constants/styles';
+
+const AppLogo = require('../assets/images/app_logo.png');
 
 interface HeaderProps {
   onPressNotifications?: () => void;
@@ -29,7 +32,16 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <View style={styles.container}>
-      <Text style={typography.headerTitle}>Memory</Text>
+      <View style={styles.brandContainer}>
+        <Image
+          source={AppLogo}
+          style={styles.logoImage}
+          resizeMode="contain"
+          accessibilityRole="image"
+          accessibilityLabel="Memory App Logo"
+        />
+        <Text style={typography.headerTitle}>Memory</Text>
+      </View>
       
       <TouchableOpacity
         style={[styles.bellButton, commonStyles.bellShadow]}
@@ -50,9 +62,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 22,
     paddingTop: 8,
-    paddingBottom: 20,
+    paddingBottom: 16,
+  },
+  brandContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  logoImage: {
+    width: 48,
+    height: 48,
   },
   bellButton: {
     width: 48,
