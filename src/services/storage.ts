@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NoteItem, TaskItem, EventItem, GoalItem } from '../types';
+import { LocalNotificationScheduler } from './localNotificationScheduler';
 
 const STORAGE_KEYS = {
   NOTES: '@memory_notes',
@@ -22,12 +23,15 @@ const filterSeedItems = <T extends { id: string }>(items: T[]): T[] => {
 export const StorageService = {
   // Preload all storage keys in parallel on startup
   async preloadAll(): Promise<void> {
-    await Promise.all([
+    const [, tasks, events] = await Promise.all([
       this.getNotes(),
       this.getTasks(),
       this.getEvents(),
       this.getGoals(),
     ]);
+
+    // Align all scheduled notifications
+    await LocalNotificationScheduler.syncAllAlerts(tasks, events);
   },
 
   // Synchronous cache getters
@@ -148,6 +152,10 @@ export const StorageService = {
       }
       tasksCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
+
+      // Schedule or update notification alert
+      LocalNotificationScheduler.scheduleTaskReminder(task);
+
       return updated;
     } catch (e) {
       console.error('Failed to save task', e);
@@ -158,11 +166,25 @@ export const StorageService = {
   async toggleTask(id: string): Promise<TaskItem[]> {
     try {
       const current = await this.getTasks();
-      const updated = current.map((t) =>
-        t.id === id ? { ...t, completed: !t.completed } : t
-      );
+      let toggledTask: TaskItem | undefined;
+      const updated = current.map((t) => {
+        if (t.id === id) {
+          toggledTask = { ...t, completed: !t.completed };
+          return toggledTask;
+        }
+        return t;
+      });
       tasksCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
+
+      if (toggledTask) {
+        if (toggledTask.completed) {
+          LocalNotificationScheduler.cancelAlert(`task-${id}`);
+        } else {
+          LocalNotificationScheduler.scheduleTaskReminder(toggledTask);
+        }
+      }
+
       return updated;
     } catch (e) {
       console.error('Failed to toggle task', e);
@@ -176,6 +198,10 @@ export const StorageService = {
       const updated = current.filter((t) => t.id !== id);
       tasksCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
+
+      // Cancel any active notification
+      LocalNotificationScheduler.cancelAlert(`task-${id}`);
+
       return updated;
     } catch (e) {
       console.error('Failed to delete task', e);
@@ -218,6 +244,10 @@ export const StorageService = {
       }
       eventsCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(updated));
+
+      // Schedule or update notification alert
+      LocalNotificationScheduler.scheduleEventReminder(event);
+
       return updated;
     } catch (e) {
       console.error('Failed to save event', e);
@@ -231,6 +261,10 @@ export const StorageService = {
       const updated = current.filter((ev) => ev.id !== id);
       eventsCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(updated));
+
+      // Cancel any active notification
+      LocalNotificationScheduler.cancelAlert(`event-${id}`);
+
       return updated;
     } catch (e) {
       console.error('Failed to delete event', e);

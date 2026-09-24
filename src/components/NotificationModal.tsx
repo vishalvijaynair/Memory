@@ -21,6 +21,8 @@ import colors from '../constants/colors';
 import { METRICS } from '../constants/styles';
 import { ScreenType } from '../types';
 
+import { NotificationPermissionService } from '../services/notificationPermissionService';
+
 interface NotificationModalProps {
   visible: boolean;
   onClose: () => void;
@@ -38,12 +40,24 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
   const [reminders, setReminders] = useState<ReminderItem[]>([]);
   const [activeFilter, setActiveFilter] = useState<'all' | ReminderCategory>('all');
   const [loading, setLoading] = useState(true);
+  const [hasSystemPermission, setHasSystemPermission] = useState(true);
 
   useEffect(() => {
     if (visible) {
       loadReminders();
+      checkSystemPermission();
     }
   }, [visible]);
+
+  const checkSystemPermission = async () => {
+    const granted = await NotificationPermissionService.checkPermission();
+    setHasSystemPermission(granted);
+  };
+
+  const handleRequestPermission = async () => {
+    const granted = await NotificationPermissionService.requestPermission();
+    setHasSystemPermission(granted);
+  };
 
   const loadReminders = async () => {
     setLoading(true);
@@ -151,6 +165,25 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
             <CloseIcon size={20} color={colors.WHITE} />
           </TouchableOpacity>
         </View>
+
+        {/* Permission Notice Banner (if notifications not yet enabled) */}
+        {!hasSystemPermission && (
+          <View style={styles.permissionBanner}>
+            <View style={styles.permissionTextContainer}>
+              <Text style={styles.permissionTitle}>System Alerts Disabled</Text>
+              <Text style={styles.permissionSub}>
+                Allow notifications to receive reminder alerts when the app is closed.
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.enableBtn}
+              onPress={handleRequestPermission}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.enableBtnText}>Enable</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Filter Pills */}
         <View style={styles.filterRow}>
@@ -317,6 +350,44 @@ const styles = StyleSheet.create({
     backgroundColor: colors.BELL_BG,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  permissionBanner: {
+    marginHorizontal: 20,
+    marginBottom: 14,
+    padding: 14,
+    backgroundColor: colors.MODAL_ROW_BG,
+    borderRadius: METRICS.radiusMd,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: colors.TASKS_BORDER_GLOW,
+    gap: 12,
+  },
+  permissionTextContainer: {
+    flex: 1,
+    gap: 2,
+  },
+  permissionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.WHITE,
+  },
+  permissionSub: {
+    fontSize: 12,
+    color: colors.TEXT_MUTED,
+    lineHeight: 16,
+  },
+  enableBtn: {
+    backgroundColor: colors.TASKS_GLOW,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  enableBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.WHITE,
   },
   filterRow: {
     flexDirection: 'row',

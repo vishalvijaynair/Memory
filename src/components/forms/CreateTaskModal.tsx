@@ -21,6 +21,7 @@ import {
   DiscardConfirmationModal,
   useDiscardConfirmation,
 } from '../common/DiscardConfirmationModal';
+import { NotificationPermissionService } from '../../services/notificationPermissionService';
 import colors from '../../constants/colors';
 import { METRICS } from '../../constants/styles';
 import { TaskItem, RepeatOption } from '../../types';
@@ -198,7 +199,12 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                     </View>
                     <Switch
                       value={hasReminder}
-                      onValueChange={setHasReminder}
+                      onValueChange={async (val) => {
+                        setHasReminder(val);
+                        if (val) {
+                          await NotificationPermissionService.requestPermission();
+                        }
+                      }}
                       trackColor={{ false: colors.CANCEL_BUTTON_BG, true: colors.TASKS_GLOW }}
                       thumbColor={colors.WHITE}
                     />
