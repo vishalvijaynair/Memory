@@ -20,6 +20,9 @@ import colors from '../constants/colors';
 import { commonStyles, METRICS } from '../constants/styles';
 import { ScreenType } from '../types';
 
+import { NotificationModal } from '../components/NotificationModal';
+import { NotificationService } from '../services/notificationService';
+
 interface HomeScreenProps {
   onNavigate: (screen: ScreenType, openCreate?: boolean) => void;
 }
@@ -28,10 +31,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [modalVisible, setModalVisible] = useState(false);
-  const [tasks, setTasks] = useState<TaskItem[]>(() => StorageService.getTasksSync() || []);
+  const [notificationModalVisible, setNotificationModalVisible] = useState(false);
+  const [hasUnreadAlerts, setHasUnreadAlerts] = useState(false);
+
+  const refreshAlertStatus = async () => {
+    const hasAlerts = await NotificationService.hasPendingAlerts();
+    setHasUnreadAlerts(hasAlerts);
+  };
 
   useEffect(() => {
-    StorageService.getTasks().then(setTasks);
+    refreshAlertStatus();
   }, []);
 
   // Dynamic responsive grid metrics
@@ -56,20 +65,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
     onNavigate(screenMap[type], true);
   };
 
-  const pendingReminders = tasks.filter((t) => !t.completed && t.hasReminder);
-  const hasReminders = pendingReminders.length > 0;
-
   const handleNotificationPress = () => {
-    if (hasReminders) {
-      Alert.alert(
-        'Reminders',
-        `You have ${pendingReminders.length} pending task reminder${
-          pendingReminders.length > 1 ? 's' : ''
-        }.`
-      );
-    } else {
-      Alert.alert('Notifications', 'You have no pending reminders.');
-    }
+    setNotificationModalVisible(true);
   };
 
   return (
@@ -84,7 +81,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
     >
       {/* Top Header */}
       <Header
-        hasUnreadNotifications={hasReminders}
+        hasUnreadNotifications={hasUnreadAlerts}
         onPressNotifications={handleNotificationPress}
       />
 
@@ -141,6 +138,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
         visible={modalVisible}
         onClose={() => setModalVisible(false)}
         onSelectType={handleSelectCreateType}
+      />
+
+      {/* In-App Notifications & Reminders Modal */}
+      <NotificationModal
+        visible={notificationModalVisible}
+        onClose={() => {
+          setNotificationModalVisible(false);
+          refreshAlertStatus();
+        }}
+        onNavigateToScreen={onNavigate}
+        onRefreshHomeScreen={refreshAlertStatus}
       />
     </View>
   );
