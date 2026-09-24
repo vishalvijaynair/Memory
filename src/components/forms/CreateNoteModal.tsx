@@ -14,6 +14,10 @@ import {
 import { NoteIcon } from '../icons/NoteIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { ListFormattingBar } from '../common/ListFormattingBar';
+import {
+  DiscardConfirmationModal,
+  useDiscardConfirmation,
+} from '../common/DiscardConfirmationModal';
 import colors from '../../constants/colors';
 import { METRICS } from '../../constants/styles';
 import { NoteItem } from '../../types';
@@ -44,6 +48,22 @@ export const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
     }
   }, [initialData, visible]);
 
+  const hasUnsavedChanges = Boolean(
+    initialData
+      ? title !== initialData.title || content !== initialData.content
+      : title.trim().length > 0 || content.trim().length > 0
+  );
+
+  const {
+    showDiscardConfirm,
+    handleRequestClose,
+    handleConfirmDiscard,
+    handleCancelDiscard,
+  } = useDiscardConfirmation({
+    hasUnsavedChanges,
+    onClose,
+  });
+
   const handleSave = () => {
     if (!title.trim() && !content.trim()) return;
     onSave({
@@ -57,17 +77,20 @@ export const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-    >
+    <>
+      <Modal
+        visible={visible}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={handleRequestClose}
+      >
       <KeyboardAvoidingView
         style={styles.keyboardContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
       >
-        <TouchableWithoutFeedback onPress={onClose}>
+        <TouchableWithoutFeedback onPress={handleRequestClose}>
           <View style={styles.backdrop}>
             <TouchableWithoutFeedback>
               <View style={styles.sheetContainer}>
@@ -81,23 +104,31 @@ export const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
                   </View>
                   <TouchableOpacity
                     style={styles.closeBtn}
-                    onPress={onClose}
+                    onPress={handleRequestClose}
                     activeOpacity={0.7}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   >
                     <CloseIcon size={18} color={colors.TEXT_MUTED} />
                   </TouchableOpacity>
                 </View>
 
-                <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>
+                <ScrollView
+                  style={styles.formScroll}
+                  contentContainerStyle={styles.formScrollContent}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  keyboardDismissMode="on-drag"
+                >
                   {/* Title Input */}
                   <Text style={styles.inputLabel}>Title / Idea</Text>
                   <TextInput
                     style={styles.titleInput}
-                    placeholder="e.g., App ideas, Brainstorming, Insights, Reflections..."
+                    placeholder="e.g., Book notes, app ideas, insights..."
                     placeholderTextColor={colors.TEXT_MUTED}
                     value={title}
                     onChangeText={setTitle}
                     maxLength={100}
+                    returnKeyType="next"
                   />
 
                   {/* Content Input & Formatting Bar */}
@@ -109,7 +140,7 @@ export const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
                   />
                   <TextInput
                     style={styles.contentInput}
-                    placeholder="Jot down your thoughts, ideas, or discussion points..."
+                    placeholder="Write down your thoughts, ideas, or discussion points..."
                     placeholderTextColor={colors.TEXT_MUTED}
                     value={content}
                     onChangeText={setContent}
@@ -122,7 +153,7 @@ export const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
                 <View style={styles.actionRow}>
                   <TouchableOpacity
                     style={styles.cancelBtn}
-                    onPress={onClose}
+                    onPress={handleRequestClose}
                     activeOpacity={0.7}
                   >
                     <Text style={styles.cancelBtnText}>Cancel</Text>
@@ -148,6 +179,15 @@ export const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
         </TouchableWithoutFeedback>
       </KeyboardAvoidingView>
     </Modal>
+
+    <DiscardConfirmationModal
+      visible={showDiscardConfirm}
+      title="Discard Unsaved Note?"
+      message="You have unsaved changes. Are you sure you want to discard them?"
+      onKeepEditing={handleCancelDiscard}
+      onDiscard={handleConfirmDiscard}
+    />
+  </>
   );
 };
 
@@ -166,8 +206,9 @@ const styles = StyleSheet.create({
     borderTopRightRadius: METRICS.radiusLg,
     paddingHorizontal: 24,
     paddingTop: 20,
-    paddingBottom: 36,
-    maxHeight: '85%',
+    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+    maxHeight: '92%',
+    minHeight: 380,
     borderWidth: 1,
     borderColor: colors.BORDER_MODAL,
   },
@@ -175,7 +216,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 16,
   },
   titleWithIcon: {
     flexDirection: 'row',
@@ -196,45 +237,53 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   formScroll: {
-    marginBottom: 20,
+    flexShrink: 1,
+    marginBottom: 16,
+  },
+  formScrollContent: {
+    paddingBottom: 16,
   },
   inputLabel: {
     fontSize: 14,
     fontWeight: '600',
     color: colors.TEXT_MUTED,
     marginBottom: 6,
-    marginTop: 12,
+    marginTop: 10,
   },
   titleInput: {
     backgroundColor: colors.MODAL_ROW_BG,
     borderRadius: METRICS.radiusMd,
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingVertical: 12,
     color: colors.WHITE,
     fontSize: 16,
     fontWeight: '600',
     borderWidth: 1,
     borderColor: colors.BORDER_ROW,
+    includeFontPadding: false,
   },
   contentInput: {
     backgroundColor: colors.MODAL_ROW_BG,
     borderRadius: METRICS.radiusMd,
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingVertical: 12,
     color: colors.WHITE,
     fontSize: 15,
-    minHeight: 140,
+    minHeight: 120,
+    maxHeight: 220,
     borderWidth: 1,
     borderColor: colors.BORDER_ROW,
+    includeFontPadding: false,
   },
   actionRow: {
     flexDirection: 'row',
     gap: 12,
+    paddingTop: 8,
   },
   cancelBtn: {
     flex: 1,
     backgroundColor: colors.CANCEL_BUTTON_BG,
-    paddingVertical: 15,
+    paddingVertical: 14,
     borderRadius: METRICS.radiusMd,
     alignItems: 'center',
   },
@@ -246,7 +295,7 @@ const styles = StyleSheet.create({
   saveBtn: {
     flex: 2,
     backgroundColor: colors.NOTES_GLOW,
-    paddingVertical: 15,
+    paddingVertical: 14,
     borderRadius: METRICS.radiusMd,
     alignItems: 'center',
   },

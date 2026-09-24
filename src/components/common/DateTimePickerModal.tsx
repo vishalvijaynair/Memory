@@ -49,7 +49,8 @@ const DAYS_OF_WEEK = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const YEARS = Array.from({ length: 12 }, (_, i) => 2024 + i);
 
 const HOURS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-const MINUTES = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
+// All 60 minutes (00 to 59)
+const MINUTES = Array.from({ length: 60 }, (_, i) => i.toString().padStart(2, '0'));
 
 // ==========================================================
 // 1. DATE PICKER MODAL WITH MONTH/YEAR DROPDOWN & CALENDAR

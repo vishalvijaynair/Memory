@@ -16,6 +16,10 @@ import { TaskIcon } from '../icons/TaskIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { ListFormattingBar } from '../common/ListFormattingBar';
 import { DateTimeSelector } from '../common/DateTimePickerModal';
+import {
+  DiscardConfirmationModal,
+  useDiscardConfirmation,
+} from '../common/DiscardConfirmationModal';
 import colors from '../../constants/colors';
 import { METRICS } from '../../constants/styles';
 import { TaskItem } from '../../types';
@@ -55,6 +59,25 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     }
   }, [initialData, visible]);
 
+  const hasUnsavedChanges = Boolean(
+    initialData
+      ? title !== initialData.title ||
+        description !== (initialData.description || '') ||
+        dueDate !== (initialData.dueDate || '') ||
+        dueTime !== (initialData.dueTime || '')
+      : title.trim().length > 0 || description.trim().length > 0
+  );
+
+  const {
+    showDiscardConfirm,
+    handleRequestClose,
+    handleConfirmDiscard,
+    handleCancelDiscard,
+  } = useDiscardConfirmation({
+    hasUnsavedChanges,
+    onClose,
+  });
+
   const handleSave = () => {
     if (!title.trim()) return;
     onSave({
@@ -71,17 +94,20 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-    >
+    <>
+      <Modal
+        visible={visible}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={handleRequestClose}
+      >
       <KeyboardAvoidingView
         style={styles.keyboardContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
       >
-        <TouchableWithoutFeedback onPress={onClose}>
+        <TouchableWithoutFeedback onPress={handleRequestClose}>
           <View style={styles.backdrop}>
             <TouchableWithoutFeedback>
               <View style={styles.sheetContainer}>
@@ -95,19 +121,26 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                   </View>
                   <TouchableOpacity
                     style={styles.closeBtn}
-                    onPress={onClose}
+                    onPress={handleRequestClose}
                     activeOpacity={0.7}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   >
                     <CloseIcon size={18} color={colors.TEXT_MUTED} />
                   </TouchableOpacity>
                 </View>
 
-                <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>
+                <ScrollView
+                  style={styles.formScroll}
+                  contentContainerStyle={styles.formScrollContent}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  keyboardDismissMode="on-drag"
+                >
                   {/* Title Input */}
                   <Text style={styles.inputLabel}>Task Title</Text>
                   <TextInput
                     style={styles.titleInput}
-                    placeholder="What needs to be accomplished?"
+                    placeholder="e.g., Buy groceries, pay electricity bill..."
                     placeholderTextColor={colors.TEXT_MUTED}
                     value={title}
                     onChangeText={setTitle}
@@ -134,7 +167,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                   />
                   <TextInput
                     style={styles.descInput}
-                    placeholder="Add steps, bullet points, or context..."
+                    placeholder="Add action items, bullet points, or notes..."
                     placeholderTextColor={colors.TEXT_MUTED}
                     value={description}
                     onChangeText={setDescription}
@@ -161,7 +194,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                 <View style={styles.actionRow}>
                   <TouchableOpacity
                     style={styles.cancelBtn}
-                    onPress={onClose}
+                    onPress={handleRequestClose}
                     activeOpacity={0.7}
                   >
                     <Text style={styles.cancelBtnText}>Cancel</Text>
@@ -187,6 +220,15 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
         </TouchableWithoutFeedback>
       </KeyboardAvoidingView>
     </Modal>
+
+    <DiscardConfirmationModal
+      visible={showDiscardConfirm}
+      title="Discard Unsaved Task?"
+      message="You have unsaved changes. Are you sure you want to discard them?"
+      onKeepEditing={handleCancelDiscard}
+      onDiscard={handleConfirmDiscard}
+    />
+  </>
   );
 };
 
@@ -205,8 +247,9 @@ const styles = StyleSheet.create({
     borderTopRightRadius: METRICS.radiusLg,
     paddingHorizontal: 24,
     paddingTop: 20,
-    paddingBottom: 36,
-    maxHeight: '85%',
+    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+    maxHeight: '92%',
+    minHeight: 380,
     borderWidth: 1,
     borderColor: colors.BORDER_MODAL,
   },
@@ -214,7 +257,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 16,
   },
   titleWithIcon: {
     flexDirection: 'row',
@@ -235,36 +278,43 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   formScroll: {
-    marginBottom: 20,
+    flexShrink: 1,
+    marginBottom: 16,
+  },
+  formScrollContent: {
+    paddingBottom: 16,
   },
   inputLabel: {
     fontSize: 14,
     fontWeight: '600',
     color: colors.TEXT_MUTED,
     marginBottom: 6,
-    marginTop: 12,
+    marginTop: 10,
   },
   titleInput: {
     backgroundColor: colors.MODAL_ROW_BG,
     borderRadius: METRICS.radiusMd,
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingVertical: 12,
     color: colors.WHITE,
     fontSize: 16,
     fontWeight: '600',
     borderWidth: 1,
     borderColor: colors.BORDER_ROW,
+    includeFontPadding: false,
   },
   descInput: {
     backgroundColor: colors.MODAL_ROW_BG,
     borderRadius: METRICS.radiusMd,
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingVertical: 12,
     color: colors.WHITE,
     fontSize: 15,
     minHeight: 90,
+    maxHeight: 180,
     borderWidth: 1,
     borderColor: colors.BORDER_ROW,
+    includeFontPadding: false,
   },
   switchRow: {
     flexDirection: 'row',
@@ -274,7 +324,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderRadius: METRICS.radiusMd,
-    marginTop: 16,
+    marginTop: 14,
     borderWidth: 1,
     borderColor: colors.BORDER_ROW,
   },
@@ -291,11 +341,12 @@ const styles = StyleSheet.create({
   actionRow: {
     flexDirection: 'row',
     gap: 12,
+    paddingTop: 8,
   },
   cancelBtn: {
     flex: 1,
     backgroundColor: colors.CANCEL_BUTTON_BG,
-    paddingVertical: 15,
+    paddingVertical: 14,
     borderRadius: METRICS.radiusMd,
     alignItems: 'center',
   },
@@ -307,7 +358,7 @@ const styles = StyleSheet.create({
   saveBtn: {
     flex: 2,
     backgroundColor: colors.TASKS_GLOW,
-    paddingVertical: 15,
+    paddingVertical: 14,
     borderRadius: METRICS.radiusMd,
     alignItems: 'center',
   },
