@@ -44,7 +44,7 @@ export const Header: React.FC<HeaderProps> = ({
       </View>
       
       <TouchableOpacity
-        style={[styles.bellButton, commonStyles.bellShadow]}
+        style={styles.bellButton}
         onPress={handlePress}
         activeOpacity={0.7}
         accessibilityRole="button"
@@ -82,8 +82,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.BELL_BG,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.BELL_BORDER,
     position: 'relative',
   },
   notificationDot: {

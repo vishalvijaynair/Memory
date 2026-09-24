@@ -76,12 +76,7 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
       <ScreenHeader
         title="Notes"
         accentColor={colors.NOTES_GLOW}
-        count={notes.length}
         onBack={onBack}
-        onAdd={() => {
-          setEditingNote(null);
-          setModalVisible(true);
-        }}
       />
 
       {loading ? (
@@ -164,19 +159,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.CARD_CONTAINER_BG,
     borderRadius: METRICS.radiusMd,
     padding: 18,
-    borderWidth: 1,
-    borderColor: colors.BORDER_ROW,
-    shadowColor: colors.BLACK,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 3,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 12,
   },
   noteTitle: {
     fontSize: 18,

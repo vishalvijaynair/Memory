@@ -68,12 +68,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       <ScreenHeader
         title="Events"
         accentColor={colors.EVENTS_GLOW}
-        count={events.length}
         onBack={onBack}
-        onAdd={() => {
-          setEditingEvent(null);
-          setModalVisible(true);
-        }}
       />
 
       {loading ? (
@@ -170,8 +165,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.CARD_CONTAINER_BG,
     borderRadius: METRICS.radiusMd,
     padding: 16,
-    borderWidth: 1,
-    borderColor: colors.BORDER_ROW,
   },
   dateBadge: {
     backgroundColor: colors.EVENTS_GLOW + '20',

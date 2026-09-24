@@ -11,6 +11,7 @@ import {
   Platform,
   ScrollView,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GoalIcon } from '../icons/GoalIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { ListFormattingBar } from '../common/ListFormattingBar';
@@ -21,7 +22,7 @@ import {
 } from '../common/DiscardConfirmationModal';
 import colors from '../../constants/colors';
 import { METRICS } from '../../constants/styles';
-import { GoalItem, GoalMilestone } from '../../types';
+import { GoalItem } from '../../types';
 
 interface CreateGoalModalProps {
   visible: boolean;
@@ -36,27 +37,20 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
   onSave,
   initialData,
 }) => {
+  const insets = useSafeAreaInsets();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [targetDate, setTargetDate] = useState('');
-  const [progress, setProgress] = useState(0);
-  const [milestones, setMilestones] = useState<GoalMilestone[]>([]);
-  const [newMilestoneText, setNewMilestoneText] = useState('');
 
   useEffect(() => {
     if (initialData) {
       setTitle(initialData.title);
       setDescription(initialData.description || '');
       setTargetDate(initialData.targetDate || '');
-      setProgress(initialData.progress || 0);
-      setMilestones(initialData.milestones || []);
     } else {
       setTitle('');
       setDescription('');
       setTargetDate('');
-      setProgress(0);
-      setMilestones([]);
-      setNewMilestoneText('');
     }
   }, [initialData, visible]);
 
@@ -64,10 +58,8 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
     initialData
       ? title !== initialData.title ||
         description !== (initialData.description || '') ||
-        targetDate !== (initialData.targetDate || '') ||
-        progress !== (initialData.progress || 0) ||
-        milestones.length !== (initialData.milestones || []).length
-      : title.trim().length > 0 || description.trim().length > 0 || milestones.length > 0
+        targetDate !== (initialData.targetDate || '')
+      : title.trim().length > 0 || description.trim().length > 0
   );
 
   const {
@@ -80,21 +72,6 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
     onClose,
   });
 
-  const handleAddMilestone = () => {
-    if (!newMilestoneText.trim()) return;
-    const newM: GoalMilestone = {
-      id: Date.now().toString(),
-      title: newMilestoneText.trim(),
-      completed: false,
-    };
-    setMilestones((prev) => [...prev, newM]);
-    setNewMilestoneText('');
-  };
-
-  const handleRemoveMilestone = (id: string) => {
-    setMilestones((prev) => prev.filter((m) => m.id !== id));
-  };
-
   const handleSave = () => {
     if (!title.trim()) return;
     onSave({
@@ -102,8 +79,6 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
       title: title.trim(),
       description: description.trim() || undefined,
       targetDate: targetDate.trim() || undefined,
-      progress,
-      milestones,
       createdAt: initialData?.createdAt || Date.now(),
     });
     onClose();
@@ -126,7 +101,10 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
         <TouchableWithoutFeedback onPress={handleRequestClose}>
           <View style={styles.backdrop}>
             <TouchableWithoutFeedback>
-              <View style={styles.sheetContainer}>
+              <View style={[styles.sheetContainer, { 
+                paddingTop: Math.max(insets.top + 20, 20), 
+                paddingBottom: Math.max(insets.bottom + 20, 24) 
+              }]}>
                 {/* Header */}
                 <View style={styles.headerRow}>
                   <View style={styles.titleWithIcon}>
@@ -173,31 +151,6 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
                     dateLabel="Target Completion Date (Optional)"
                   />
 
-                  {/* Current Progress selector */}
-                  <Text style={styles.inputLabel}>Current Progress: {progress}%</Text>
-                  <View style={styles.progressBtnRow}>
-                    {[0, 25, 50, 75, 100].map((p) => (
-                      <TouchableOpacity
-                        key={p}
-                        style={[
-                          styles.progressPreset,
-                          progress === p && { backgroundColor: colors.GOALS_GLOW, borderColor: colors.GOALS_GLOW },
-                        ]}
-                        onPress={() => setProgress(p)}
-                        activeOpacity={0.7}
-                      >
-                        <Text
-                          style={[
-                            styles.progressPresetText,
-                            progress === p && { color: colors.WHITE, fontWeight: '700' },
-                          ]}
-                        >
-                          {p}%
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-
                   {/* Description / Motivation Input with List Formatting */}
                   <Text style={styles.inputLabel}>Vision & Motivation (Optional)</Text>
                   <ListFormattingBar
@@ -214,38 +167,6 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
                     multiline
                     textAlignVertical="top"
                   />
-
-                  {/* Milestones Section */}
-                  <Text style={styles.inputLabel}>Key Milestones / Action Steps</Text>
-                  {milestones.map((m, index) => (
-                    <View key={m.id} style={styles.milestoneRow}>
-                      <Text style={styles.milestoneIndex}>{index + 1}.</Text>
-                      <Text style={styles.milestoneText}>{m.title}</Text>
-                      <TouchableOpacity
-                        onPress={() => handleRemoveMilestone(m.id)}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <CloseIcon size={16} color={colors.TEXT_MUTED} />
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-
-                  <View style={styles.addMilestoneBox}>
-                    <TextInput
-                      style={styles.milestoneInput}
-                      placeholder="Add a milestone step..."
-                      placeholderTextColor={colors.TEXT_MUTED}
-                      value={newMilestoneText}
-                      onChangeText={setNewMilestoneText}
-                      onSubmitEditing={handleAddMilestone}
-                    />
-                    <TouchableOpacity
-                      style={styles.addMilestoneBtn}
-                      onPress={handleAddMilestone}
-                    >
-                      <Text style={styles.addMilestoneBtnText}>Add Step</Text>
-                    </TouchableOpacity>
-                  </View>
                 </ScrollView>
 
                 {/* Actions */}
@@ -296,20 +217,12 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     flex: 1,
-    backgroundColor: colors.BLACK_TRANSPARENT_75,
-    justifyContent: 'flex-end',
+    backgroundColor: colors.BACKGROUND_DARK,
   },
   sheetContainer: {
-    backgroundColor: colors.CARD_CONTAINER_BG,
-    borderTopLeftRadius: METRICS.radiusLg,
-    borderTopRightRadius: METRICS.radiusLg,
+    flex: 1,
+    backgroundColor: colors.BACKGROUND_DARK,
     paddingHorizontal: 24,
-    paddingTop: 20,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
-    maxHeight: '92%',
-    minHeight: 380,
-    borderWidth: 1,
-    borderColor: colors.BORDER_MODAL,
   },
   headerRow: {
     flexDirection: 'row',
@@ -357,27 +270,7 @@ const styles = StyleSheet.create({
     color: colors.WHITE,
     fontSize: 16,
     fontWeight: '600',
-    borderWidth: 1,
-    borderColor: colors.BORDER_ROW,
     includeFontPadding: false,
-  },
-  progressBtnRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  progressPreset: {
-    flex: 1,
-    paddingVertical: 10,
-    backgroundColor: colors.MODAL_ROW_BG,
-    borderRadius: METRICS.radiusSm,
-    borderWidth: 1,
-    borderColor: colors.BORDER_ROW,
-    alignItems: 'center',
-  },
-  progressPresetText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.TEXT_MUTED,
   },
   descInput: {
     backgroundColor: colors.MODAL_ROW_BG,
@@ -388,58 +281,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     minHeight: 80,
     maxHeight: 160,
-    borderWidth: 1,
-    borderColor: colors.BORDER_ROW,
     includeFontPadding: false,
-  },
-  milestoneRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.MODAL_ROW_BG,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: METRICS.radiusSm,
-    marginBottom: 8,
-    gap: 8,
-  },
-  milestoneIndex: {
-    color: colors.GOALS_GLOW,
-    fontWeight: '700',
-    fontSize: 14,
-  },
-  milestoneText: {
-    color: colors.WHITE,
-    fontSize: 14,
-    flex: 1,
-  },
-  addMilestoneBox: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 4,
-  },
-  milestoneInput: {
-    flex: 1,
-    backgroundColor: colors.MODAL_ROW_BG,
-    borderRadius: METRICS.radiusSm,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    color: colors.WHITE,
-    fontSize: 14,
-    borderWidth: 1,
-    borderColor: colors.BORDER_ROW,
-    includeFontPadding: false,
-  },
-  addMilestoneBtn: {
-    backgroundColor: colors.CANCEL_BUTTON_BG,
-    paddingHorizontal: 16,
-    borderRadius: METRICS.radiusSm,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  addMilestoneBtnText: {
-    color: colors.WHITE,
-    fontWeight: '600',
-    fontSize: 14,
   },
   actionRow: {
     flexDirection: 'row',

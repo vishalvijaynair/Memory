@@ -11,6 +11,7 @@ import {
   Platform,
   ScrollView,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EventIcon } from '../icons/EventIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { ListFormattingBar } from '../common/ListFormattingBar';
@@ -36,6 +37,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
   onSave,
   initialData,
 }) => {
+  const insets = useSafeAreaInsets();
   const [title, setTitle] = useState('');
   const [location, setLocation] = useState('');
   const [date, setDate] = useState('');
@@ -109,7 +111,10 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
         <TouchableWithoutFeedback onPress={handleRequestClose}>
           <View style={styles.backdrop}>
             <TouchableWithoutFeedback>
-              <View style={styles.sheetContainer}>
+              <View style={[styles.sheetContainer, { 
+                paddingTop: Math.max(insets.top + 20, 20), 
+                paddingBottom: Math.max(insets.bottom + 20, 24) 
+              }]}>
                 {/* Header */}
                 <View style={styles.headerRow}>
                   <View style={styles.titleWithIcon}>
@@ -233,20 +238,12 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     flex: 1,
-    backgroundColor: colors.BLACK_TRANSPARENT_75,
-    justifyContent: 'flex-end',
+    backgroundColor: colors.BACKGROUND_DARK,
   },
   sheetContainer: {
-    backgroundColor: colors.CARD_CONTAINER_BG,
-    borderTopLeftRadius: METRICS.radiusLg,
-    borderTopRightRadius: METRICS.radiusLg,
+    flex: 1,
+    backgroundColor: colors.BACKGROUND_DARK,
     paddingHorizontal: 24,
-    paddingTop: 20,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
-    maxHeight: '92%',
-    minHeight: 380,
-    borderWidth: 1,
-    borderColor: colors.BORDER_MODAL,
   },
   headerRow: {
     flexDirection: 'row',
@@ -294,8 +291,6 @@ const styles = StyleSheet.create({
     color: colors.WHITE,
     fontSize: 16,
     fontWeight: '600',
-    borderWidth: 1,
-    borderColor: colors.BORDER_ROW,
     includeFontPadding: false,
   },
   descInput: {
@@ -307,8 +302,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     minHeight: 90,
     maxHeight: 180,
-    borderWidth: 1,
-    borderColor: colors.BORDER_ROW,
     includeFontPadding: false,
   },
   actionRow: {

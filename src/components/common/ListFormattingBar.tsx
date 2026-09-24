@@ -14,16 +14,6 @@ export const ListFormattingBar: React.FC<ListFormattingBarProps> = ({
   onChangeText,
   accentColor = colors.WHITE,
 }) => {
-  const insertBullet = () => {
-    if (!text || text.trim().length === 0) {
-      onChangeText('• ');
-      return;
-    }
-    const endsWithNewline = text.endsWith('\n');
-    const newText = endsWithNewline ? `${text}• ` : `${text}\n• `;
-    onChangeText(newText);
-  };
-
   const insertNumbered = () => {
     if (!text || text.trim().length === 0) {
       onChangeText('1. ');
@@ -49,44 +39,15 @@ export const ListFormattingBar: React.FC<ListFormattingBarProps> = ({
     onChangeText(newText);
   };
 
-  const insertChecklist = () => {
-    if (!text || text.trim().length === 0) {
-      onChangeText('- [ ] ');
-      return;
-    }
-    const endsWithNewline = text.endsWith('\n');
-    const newText = endsWithNewline ? `${text}- [ ] ` : `${text}\n- [ ] `;
-    onChangeText(newText);
-  };
-
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>Format list:</Text>
-      <View style={styles.btnRow}>
-        <TouchableOpacity
-          style={[styles.formatBtn, { borderColor: accentColor + '40' }]}
-          onPress={insertBullet}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.btnText, { color: accentColor }]}>• Bullet</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.formatBtn, { borderColor: accentColor + '40' }]}
-          onPress={insertNumbered}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.btnText, { color: accentColor }]}>1. Number</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.formatBtn, { borderColor: accentColor + '40' }]}
-          onPress={insertChecklist}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.btnText, { color: accentColor }]}>✓ Checkbox</Text>
-        </TouchableOpacity>
-      </View>
+      <TouchableOpacity
+        style={[styles.formatBtn, { borderColor: accentColor + '40' }]}
+        onPress={insertNumbered}
+        activeOpacity={0.7}
+      >
+        <Text style={[styles.btnText, { color: accentColor }]}>1. Add Numbered List</Text>
+      </TouchableOpacity>
     </View>
   );
 };
@@ -95,29 +56,19 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     paddingVertical: 8,
     marginTop: 4,
     marginBottom: 6,
   },
-  label: {
-    fontSize: 12,
-    color: colors.TEXT_MUTED,
-    fontWeight: '600',
-  },
-  btnRow: {
-    flexDirection: 'row',
-    gap: 6,
-  },
   formatBtn: {
     backgroundColor: colors.CANCEL_BUTTON_BG,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: METRICS.radiusSm,
     borderWidth: 1,
   },
   btnText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
   },
 });

@@ -12,6 +12,7 @@ import {
   ScrollView,
   Switch,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TaskIcon } from '../icons/TaskIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { ListFormattingBar } from '../common/ListFormattingBar';
@@ -22,7 +23,7 @@ import {
 } from '../common/DiscardConfirmationModal';
 import colors from '../../constants/colors';
 import { METRICS } from '../../constants/styles';
-import { TaskItem } from '../../types';
+import { TaskItem, RepeatOption } from '../../types';
 
 interface CreateTaskModalProps {
   visible: boolean;
@@ -37,35 +38,38 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   onSave,
   initialData,
 }) => {
+  const insets = useSafeAreaInsets();
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [dueTime, setDueTime] = useState('');
   const [hasReminder, setHasReminder] = useState(true);
+  const [repeat, setRepeat] = useState<RepeatOption>('None');
 
   useEffect(() => {
     if (initialData) {
       setTitle(initialData.title);
-      setDescription(initialData.description || '');
       setDueDate(initialData.dueDate || '');
       setDueTime(initialData.dueTime || '');
       setHasReminder(initialData.hasReminder ?? true);
+      setRepeat(initialData.repeat || 'None');
     } else {
       setTitle('');
-      setDescription('');
       setDueDate('');
       setDueTime('');
       setHasReminder(true);
+      setRepeat('None');
     }
   }, [initialData, visible]);
 
   const hasUnsavedChanges = Boolean(
     initialData
       ? title !== initialData.title ||
-        description !== (initialData.description || '') ||
         dueDate !== (initialData.dueDate || '') ||
-        dueTime !== (initialData.dueTime || '')
-      : title.trim().length > 0 || description.trim().length > 0
+        dueTime !== (initialData.dueTime || '') ||
+        hasReminder !== (initialData.hasReminder ?? true) ||
+        repeat !== (initialData.repeat || 'None')
+      : title.trim().length > 0
+
   );
 
   const {
@@ -83,10 +87,10 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     onSave({
       id: initialData?.id || Date.now().toString(),
       title: title.trim(),
-      description: description.trim() || undefined,
       dueDate: dueDate.trim() || undefined,
       dueTime: dueTime.trim() || undefined,
       hasReminder,
+      repeat,
       completed: initialData?.completed || false,
       createdAt: initialData?.createdAt || Date.now(),
     });
@@ -110,7 +114,10 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
         <TouchableWithoutFeedback onPress={handleRequestClose}>
           <View style={styles.backdrop}>
             <TouchableWithoutFeedback>
-              <View style={styles.sheetContainer}>
+              <View style={[styles.sheetContainer, { 
+                paddingTop: Math.max(insets.top + 20, 20), 
+                paddingBottom: Math.max(insets.bottom + 20, 24) 
+              }]}>
                 {/* Header */}
                 <View style={styles.headerRow}>
                   <View style={styles.titleWithIcon}>
@@ -158,22 +165,30 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                     timeLabel="Due Time"
                   />
 
-                  {/* Description / Action items input with List Formatting */}
-                  <Text style={styles.inputLabel}>Action Items & Notes (Optional)</Text>
-                  <ListFormattingBar
-                    text={description}
-                    onChangeText={setDescription}
-                    accentColor={colors.TASKS_GLOW}
-                  />
-                  <TextInput
-                    style={styles.descInput}
-                    placeholder="Add action items, bullet points, or notes..."
-                    placeholderTextColor={colors.TEXT_MUTED}
-                    value={description}
-                    onChangeText={setDescription}
-                    multiline
-                    textAlignVertical="top"
-                  />
+                  {/* Repeat Options */}
+                  <Text style={styles.inputLabel}>Repeat</Text>
+                  <View style={styles.repeatBtnRow}>
+                    {(['None', 'Daily', 'Weekly', 'Monthly'] as RepeatOption[]).map((r) => (
+                      <TouchableOpacity
+                        key={r}
+                        style={[
+                          styles.repeatPreset,
+                          repeat === r && { backgroundColor: colors.TASKS_GLOW, borderColor: colors.TASKS_GLOW },
+                        ]}
+                        onPress={() => setRepeat(r)}
+                        activeOpacity={0.7}
+                      >
+                        <Text
+                          style={[
+                            styles.repeatPresetText,
+                            repeat === r && { color: colors.WHITE, fontWeight: '700' },
+                          ]}
+                        >
+                          {r}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
 
                   {/* Reminder Toggle */}
                   <View style={styles.switchRow}>
@@ -238,20 +253,12 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     flex: 1,
-    backgroundColor: colors.BLACK_TRANSPARENT_75,
-    justifyContent: 'flex-end',
+    backgroundColor: colors.BACKGROUND_DARK,
   },
   sheetContainer: {
-    backgroundColor: colors.CARD_CONTAINER_BG,
-    borderTopLeftRadius: METRICS.radiusLg,
-    borderTopRightRadius: METRICS.radiusLg,
+    flex: 1,
+    backgroundColor: colors.BACKGROUND_DARK,
     paddingHorizontal: 24,
-    paddingTop: 20,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
-    maxHeight: '92%',
-    minHeight: 380,
-    borderWidth: 1,
-    borderColor: colors.BORDER_MODAL,
   },
   headerRow: {
     flexDirection: 'row',
@@ -299,22 +306,23 @@ const styles = StyleSheet.create({
     color: colors.WHITE,
     fontSize: 16,
     fontWeight: '600',
-    borderWidth: 1,
-    borderColor: colors.BORDER_ROW,
     includeFontPadding: false,
   },
-  descInput: {
+  repeatBtnRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  repeatPreset: {
+    flex: 1,
+    paddingVertical: 10,
     backgroundColor: colors.MODAL_ROW_BG,
-    borderRadius: METRICS.radiusMd,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    color: colors.WHITE,
-    fontSize: 15,
-    minHeight: 90,
-    maxHeight: 180,
-    borderWidth: 1,
-    borderColor: colors.BORDER_ROW,
-    includeFontPadding: false,
+    borderRadius: METRICS.radiusSm,
+    alignItems: 'center',
+  },
+  repeatPresetText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.TEXT_MUTED,
   },
   switchRow: {
     flexDirection: 'row',
@@ -325,8 +333,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: METRICS.radiusMd,
     marginTop: 14,
-    borderWidth: 1,
-    borderColor: colors.BORDER_ROW,
   },
   switchLabel: {
     fontSize: 16,

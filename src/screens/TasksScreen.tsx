@@ -76,19 +76,12 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
     return true;
   });
 
-  const pendingCount = tasks.filter((t) => !t.completed).length;
-
   return (
     <View style={[commonStyles.screenContainer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <ScreenHeader
         title="Tasks"
         accentColor={colors.TASKS_GLOW}
-        count={pendingCount}
         onBack={onBack}
-        onAdd={() => {
-          setEditingTask(null);
-          setModalVisible(true);
-        }}
       />
 
       {/* Filter Tabs */}
@@ -237,8 +230,6 @@ const styles = StyleSheet.create({
     borderRadius: METRICS.radiusMd,
     paddingVertical: 14,
     paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: colors.BORDER_ROW,
   },
   checkbox: {
     width: 24,

@@ -7,6 +7,8 @@ export interface NoteItem {
   colorTag?: string;
 }
 
+export type RepeatOption = 'None' | 'Daily' | 'Weekly' | 'Monthly';
+
 export interface TaskItem {
   id: string;
   title: string;
@@ -15,6 +17,7 @@ export interface TaskItem {
   dueDate?: string;
   dueTime?: string;
   hasReminder?: boolean;
+  repeat?: RepeatOption;
   createdAt: number;
 }
 
@@ -28,19 +31,11 @@ export interface EventItem {
   createdAt: number;
 }
 
-export interface GoalMilestone {
-  id: string;
-  title: string;
-  completed: boolean;
-}
-
 export interface GoalItem {
   id: string;
   title: string;
   description?: string;
   targetDate?: string;
-  progress: number; // 0 - 100
-  milestones: GoalMilestone[];
   createdAt: number;
 }
 
