@@ -15,13 +15,11 @@ import { TaskIcon } from './icons/TaskIcon';
 import { EventIcon } from './icons/EventIcon';
 import { GoalIcon } from './icons/GoalIcon';
 import { CheckmarkSmallIcon } from './icons/CheckmarkSmallIcon';
-import { NotificationService, ReminderItem, ReminderCategory } from '../services/notificationService';
+import { NotificationService, ReminderItem, ReminderCategory } from '../services/notifications';
 import { StorageService } from '../services/storage';
 import colors from '../constants/colors';
 import { METRICS } from '../constants/styles';
 import { ScreenType } from '../types';
-
-import { NotificationPermissionService } from '../services/notificationPermissionService';
 
 interface NotificationModalProps {
   visible: boolean;
@@ -50,12 +48,12 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
   }, [visible]);
 
   const checkSystemPermission = async () => {
-    const granted = await NotificationPermissionService.checkPermission();
+    const granted = await NotificationService.checkPermissions();
     setHasSystemPermission(granted);
   };
 
   const handleRequestPermission = async () => {
-    const granted = await NotificationPermissionService.requestPermission();
+    const granted = await NotificationService.requestPermissions();
     setHasSystemPermission(granted);
   };
 

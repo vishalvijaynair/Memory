@@ -12,14 +12,14 @@ import { BellIcon } from '../icons/BellIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { TaskIcon } from '../icons/TaskIcon';
 import { EventIcon } from '../icons/EventIcon';
-import { ScheduledAlert } from '../../services/localNotificationScheduler';
+import { ActiveBannerAlert } from '../../hooks/useNotifications';
 import colors from '../../constants/colors';
 import { METRICS } from '../../constants/styles';
 
 interface NotificationBannerProps {
-  alert: ScheduledAlert | null;
+  alert: ActiveBannerAlert | null;
   onDismiss: () => void;
-  onPressAlert?: (alert: ScheduledAlert) => void;
+  onPressAlert?: (alert: ActiveBannerAlert) => void;
 }
 
 export const NotificationBanner: React.FC<NotificationBannerProps> = ({

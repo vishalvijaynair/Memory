@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NoteItem, TaskItem, EventItem, GoalItem } from '../types';
-import { LocalNotificationScheduler } from './localNotificationScheduler';
+import { NotificationService } from './notifications';
 
 const STORAGE_KEYS = {
   NOTES: '@memory_notes',
@@ -31,7 +31,7 @@ export const StorageService = {
     ]);
 
     // Align all scheduled notifications
-    await LocalNotificationScheduler.syncAllAlerts(tasks, events);
+    await NotificationService.syncAll(tasks, events);
   },
 
   // Synchronous cache getters
@@ -154,7 +154,7 @@ export const StorageService = {
       await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
 
       // Schedule or update notification alert
-      LocalNotificationScheduler.scheduleTaskReminder(task);
+      NotificationService.scheduleTask(task);
 
       return updated;
     } catch (e) {
@@ -179,9 +179,9 @@ export const StorageService = {
 
       if (toggledTask) {
         if (toggledTask.completed) {
-          LocalNotificationScheduler.cancelAlert(`task-${id}`);
+          NotificationService.cancel(`task-${id}`);
         } else {
-          LocalNotificationScheduler.scheduleTaskReminder(toggledTask);
+          NotificationService.scheduleTask(toggledTask);
         }
       }
 
@@ -200,7 +200,7 @@ export const StorageService = {
       await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
 
       // Cancel any active notification
-      LocalNotificationScheduler.cancelAlert(`task-${id}`);
+      NotificationService.cancel(`task-${id}`);
 
       return updated;
     } catch (e) {
@@ -246,7 +246,7 @@ export const StorageService = {
       await AsyncStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(updated));
 
       // Schedule or update notification alert
-      LocalNotificationScheduler.scheduleEventReminder(event);
+      NotificationService.scheduleEvent(event);
 
       return updated;
     } catch (e) {
@@ -263,7 +263,7 @@ export const StorageService = {
       await AsyncStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(updated));
 
       // Cancel any active notification
-      LocalNotificationScheduler.cancelAlert(`event-${id}`);
+      NotificationService.cancel(`event-${id}`);
 
       return updated;
     } catch (e) {

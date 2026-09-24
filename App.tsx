@@ -8,63 +8,19 @@ import { EventsScreen } from './src/screens/EventsScreen';
 import { GoalsScreen } from './src/screens/GoalsScreen';
 import { NotificationBanner } from './src/components/common/NotificationBanner';
 import { StorageService } from './src/services/storage';
-import { LocalNotificationScheduler, ScheduledAlert } from './src/services/localNotificationScheduler';
+import { useNotifications } from './src/hooks/useNotifications';
 import { ScreenType } from './src/types';
 import colors from './src/constants/colors';
-
-import notifee, { EventType } from '@notifee/react-native';
 
 function App() {
   const [currentScreen, setCurrentScreen] = useState<ScreenType>('home');
   const [openCreateDirectly, setOpenCreateDirectly] = useState(false);
-  const [activeBannerAlert, setActiveBannerAlert] = useState<ScheduledAlert | null>(null);
   const fadeAnim = React.useRef(new Animated.Value(1)).current;
 
-  // Preload all offline storage into memory and listen for scheduled alerts
+  // Preload all offline storage into memory at startup
   useEffect(() => {
     StorageService.preloadAll();
-
-    const unsubscribe = LocalNotificationScheduler.addListener((alert) => {
-      setActiveBannerAlert(alert);
-    });
-
-    // Listen for native OS notification press events
-    const notifeeUnsubscribe = notifee.onForegroundEvent(({ type, detail }) => {
-      if (type === EventType.PRESS && detail.notification?.id) {
-        const notifId = detail.notification.id;
-        if (notifId.startsWith('task-')) {
-          handleNavigate('tasks');
-        } else if (notifId.startsWith('event-')) {
-          handleNavigate('events');
-        } else if (notifId.startsWith('goal-')) {
-          handleNavigate('goals');
-        }
-      }
-    });
-
-    return () => {
-      unsubscribe();
-      notifeeUnsubscribe();
-    };
   }, []);
-
-  // Handle hardware back button on Android
-  useEffect(() => {
-    const onBackPress = () => {
-      if (currentScreen !== 'home') {
-        handleBackToHome();
-        return true;
-      }
-      return false;
-    };
-
-    const subscription = BackHandler.addEventListener(
-      'hardwareBackPress',
-      onBackPress
-    );
-
-    return () => subscription.remove();
-  }, [currentScreen]);
 
   const handleNavigate = (screen: ScreenType, openCreate = false) => {
     fadeAnim.setValue(0.7);
@@ -88,11 +44,26 @@ function App() {
     }).start();
   };
 
-  const handlePressBanner = (alert: ScheduledAlert) => {
-    if (alert.type === 'task') handleNavigate('tasks');
-    else if (alert.type === 'event') handleNavigate('events');
-    else if (alert.type === 'goal') handleNavigate('goals');
-  };
+  // Notification banner & foreground tap listener
+  const { activeBanner, dismissBanner, handleBannerPress } = useNotifications(handleNavigate);
+
+  // Handle hardware back button on Android
+  useEffect(() => {
+    const onBackPress = () => {
+      if (currentScreen !== 'home') {
+        handleBackToHome();
+        return true;
+      }
+      return false;
+    };
+
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      onBackPress
+    );
+
+    return () => subscription.remove();
+  }, [currentScreen]);
 
   return (
     <SafeAreaProvider style={styles.root}>
@@ -100,9 +71,9 @@ function App() {
 
       {/* Global In-App Notification Toast Banner */}
       <NotificationBanner
-        alert={activeBannerAlert}
-        onDismiss={() => setActiveBannerAlert(null)}
-        onPressAlert={handlePressBanner}
+        alert={activeBanner}
+        onDismiss={dismissBanner}
+        onPressAlert={handleBannerPress}
       />
 
       <Animated.View style={[styles.container, { opacity: fadeAnim }]}>

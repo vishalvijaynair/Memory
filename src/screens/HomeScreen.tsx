@@ -21,7 +21,7 @@ import { commonStyles, METRICS } from '../constants/styles';
 import { ScreenType } from '../types';
 
 import { NotificationModal } from '../components/NotificationModal';
-import { NotificationService } from '../services/notificationService';
+import { NotificationService } from '../services/notifications';
 
 interface HomeScreenProps {
   onNavigate: (screen: ScreenType, openCreate?: boolean) => void;
