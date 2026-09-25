@@ -53,6 +53,34 @@ const HOURS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // All 60 minutes (00 to 59)
 const MINUTES = Array.from({ length: 60 }, (_, i) => i.toString().padStart(2, '0'));
 
+const parseCustomDate = (dateStr?: string): { year: number; month: number; day: number } | null => {
+  if (!dateStr || !dateStr.trim()) return null;
+  const clean = dateStr.trim();
+
+  // Match Month Day, Year (e.g. "Sep 25, 2026", "September 25, 2026")
+  const match = clean.match(/^([a-zA-Z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})?$/);
+  if (match) {
+    const mIdx = MONTHS_SHORT.findIndex((m) => m.toLowerCase() === match[1].slice(0, 3).toLowerCase());
+    if (mIdx >= 0) {
+      const day = parseInt(match[2], 10);
+      const year = match[3] ? parseInt(match[3], 10) : new Date().getFullYear();
+      return { year, month: mIdx, day };
+    }
+  }
+
+  // Match ISO YYYY-MM-DD
+  const isoMatch = clean.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);
+  if (isoMatch) {
+    return {
+      year: parseInt(isoMatch[1], 10),
+      month: parseInt(isoMatch[2], 10) - 1,
+      day: parseInt(isoMatch[3], 10),
+    };
+  }
+
+  return null;
+};
+
 // ==========================================================
 // 1. DATE PICKER MODAL WITH MONTH/YEAR DROPDOWN & CALENDAR
 // ==========================================================
@@ -115,15 +143,12 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
       const tDate = today.getDate();
 
       if (initialDate) {
-        const parsed = new Date(initialDate);
-        if (!isNaN(parsed.getTime())) {
-          const pYear = parsed.getFullYear();
-          const pMonth = parsed.getMonth();
-          const pDay = parsed.getDate();
-          if (!disablePastDates || !isDayPast(pDay, pMonth, pYear)) {
-            setCurrentYear(pYear);
-            setCurrentMonth(pMonth);
-            setSelectedDay(pDay);
+        const parsed = parseCustomDate(initialDate);
+        if (parsed) {
+          if (!disablePastDates || !isDayPast(parsed.day, parsed.month, parsed.year)) {
+            setCurrentYear(parsed.year);
+            setCurrentMonth(parsed.month);
+            setSelectedDay(parsed.day);
             return;
           }
         }

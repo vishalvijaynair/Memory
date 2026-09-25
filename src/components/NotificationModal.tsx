@@ -15,7 +15,9 @@ import { TaskIcon } from './icons/TaskIcon';
 import { EventIcon } from './icons/EventIcon';
 import { GoalIcon } from './icons/GoalIcon';
 import { CheckmarkSmallIcon } from './icons/CheckmarkSmallIcon';
-import { NotificationService, ReminderItem, ReminderCategory } from '../services/notifications';
+import { NotificationService } from '../services/notifications';
+import { RemindersService } from '../services/reminders';
+import { ReminderItem, ReminderCategory } from '../types';
 import { StorageService } from '../services/storage';
 import colors from '../constants/colors';
 import { METRICS } from '../constants/styles';
@@ -59,7 +61,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
 
   const loadReminders = async () => {
     setLoading(true);
-    const items = await NotificationService.getReminders();
+    const items = await RemindersService.getReminders();
     setReminders(items);
     setLoading(false);
   };
@@ -89,6 +91,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
 
   const overdueCount = reminders.filter((r) => r.category === 'overdue').length;
   const todayCount = reminders.filter((r) => r.category === 'today').length;
+  const upcomingCount = reminders.filter((r) => r.category === 'upcoming').length;
 
   const getTypeColor = (type: ReminderItem['type']) => {
     switch (type) {
@@ -190,7 +193,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
               { key: 'all', label: 'All', count: reminders.length },
               { key: 'overdue', label: 'Overdue', count: overdueCount },
               { key: 'today', label: 'Today', count: todayCount },
-              { key: 'upcoming', label: 'Upcoming', count: reminders.length - overdueCount - todayCount },
+              { key: 'upcoming', label: 'Upcoming', count: upcomingCount },
             ] as const
           ).map((tab) => {
             const isActive = activeFilter === tab.key;

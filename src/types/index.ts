@@ -41,3 +41,17 @@ export interface GoalItem {
 
 export type ScreenType = 'home' | 'notes' | 'tasks' | 'events' | 'goals';
 export type FormType = 'none' | 'note' | 'task' | 'event' | 'goal';
+
+export type ReminderCategory = 'overdue' | 'today' | 'upcoming';
+
+export interface ReminderItem {
+  id: string;
+  sourceId: string;
+  type: 'task' | 'event' | 'goal';
+  title: string;
+  subtitle: string;
+  dateStr?: string;
+  timeStr?: string;
+  category: ReminderCategory;
+  completed?: boolean;
+}

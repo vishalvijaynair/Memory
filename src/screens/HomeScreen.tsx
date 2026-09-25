@@ -21,7 +21,7 @@ import { commonStyles, METRICS } from '../constants/styles';
 import { ScreenType } from '../types';
 
 import { NotificationModal } from '../components/NotificationModal';
-import { NotificationService } from '../services/notifications';
+import { RemindersService } from '../services/reminders';
 
 interface HomeScreenProps {
   onNavigate: (screen: ScreenType, openCreate?: boolean) => void;
@@ -35,7 +35,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
   const [hasUnreadAlerts, setHasUnreadAlerts] = useState(false);
 
   const refreshAlertStatus = async () => {
-    const hasAlerts = await NotificationService.hasPendingAlerts();
+    const hasAlerts = await RemindersService.hasPendingAlerts();
     setHasUnreadAlerts(hasAlerts);
   };
 
