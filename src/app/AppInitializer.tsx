@@ -15,8 +15,10 @@ interface Props {
 
 export const AppInitializer: React.FC<Props> = ({ children }) => {
   useEffect(() => {
-    StorageService.preloadAll();
-    NotificationService.ensureChannel();
+    StorageService.preloadAll().then(() => {
+      const settings = StorageService.getSettingsSync();
+      NotificationService.ensureChannel(settings.notificationSound);
+    });
     NotificationService.requestPermissions();
   }, []);
 

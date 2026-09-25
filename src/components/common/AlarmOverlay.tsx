@@ -4,6 +4,7 @@ import colors from '../../constants/colors';
 import { METRICS } from '../../constants/styles';
 import { BellIcon } from '../icons/BellIcon';
 import React, { useEffect, useRef } from 'react';
+import { StorageService } from '../../services/storage';
 
 interface AlarmOverlayProps {
   visible: boolean;
@@ -29,7 +30,10 @@ export const AlarmOverlay: React.FC<AlarmOverlayProps> = ({
       try {
         Sound.setCategory(Platform.OS === 'android' ? 'Alarm' : 'Playback', false);
 
-        const s = new Sound('alarm.wav', Sound.MAIN_BUNDLE, (error) => {
+        const settings = StorageService.getSettingsSync();
+        const alarmSoundFile = settings.alarmSound;
+
+        const s = new Sound(alarmSoundFile, Sound.MAIN_BUNDLE, (error) => {
           if (isCancelled) {
             s?.release();
             return;

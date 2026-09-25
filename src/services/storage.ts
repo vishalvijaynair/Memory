@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { NoteItem, TaskItem, EventItem, GoalItem } from '../types';
+import { NoteItem, TaskItem, EventItem, GoalItem, AppSettings } from '../types';
 import { NotificationService } from './notifications';
 
 const STORAGE_KEYS = {
@@ -7,6 +7,7 @@ const STORAGE_KEYS = {
   TASKS: '@memory_tasks',
   EVENTS: '@memory_events',
   GOALS: '@memory_goals',
+  SETTINGS: '@memory_settings',
 };
 
 // In-memory cache for instant zero-lag access
@@ -14,6 +15,14 @@ let notesCache: NoteItem[] | null = null;
 let tasksCache: TaskItem[] | null = null;
 let eventsCache: EventItem[] | null = null;
 let goalsCache: GoalItem[] | null = null;
+let settingsCache: AppSettings | null = null;
+
+const DEFAULT_SETTINGS: AppSettings = {
+  alarmSound: 'alarm.wav',
+  notificationSound: 'notification_sound.wav',
+  muteUntil: null,
+  muteDuration: null,
+};
 
 // Helper to filter out legacy seed items if any exist in storage
 const filterSeedItems = <T extends { id: string }>(items: T[]): T[] => {
@@ -28,6 +37,7 @@ export const StorageService = {
       this.getTasks(),
       this.getEvents(),
       this.getGoals(),
+      this.getSettings(),
     ]);
 
     // Align all scheduled notifications
@@ -48,18 +58,57 @@ export const StorageService = {
     return goalsCache;
   },
 
+  getSettingsSync(): AppSettings {
+    return settingsCache || DEFAULT_SETTINGS;
+  },
+
   // Clear all data (reset app storage)
   async clearAll(): Promise<void> {
     notesCache = [];
     tasksCache = [];
     eventsCache = [];
     goalsCache = [];
+    settingsCache = DEFAULT_SETTINGS;
     await Promise.all([
       AsyncStorage.removeItem(STORAGE_KEYS.NOTES),
       AsyncStorage.removeItem(STORAGE_KEYS.TASKS),
       AsyncStorage.removeItem(STORAGE_KEYS.EVENTS),
       AsyncStorage.removeItem(STORAGE_KEYS.GOALS),
+      AsyncStorage.removeItem(STORAGE_KEYS.SETTINGS),
     ]);
+  },
+
+  // SETTINGS
+  async getSettings(): Promise<AppSettings> {
+    if (settingsCache !== null) {
+      return settingsCache;
+    }
+    try {
+      const data = await AsyncStorage.getItem(STORAGE_KEYS.SETTINGS);
+      if (data) {
+        settingsCache = { ...DEFAULT_SETTINGS, ...JSON.parse(data) };
+        return settingsCache!;
+      }
+      settingsCache = DEFAULT_SETTINGS;
+      return DEFAULT_SETTINGS;
+    } catch (e) {
+      console.error('Failed to get settings', e);
+      settingsCache = DEFAULT_SETTINGS;
+      return DEFAULT_SETTINGS;
+    }
+  },
+
+  async updateSettings(updates: Partial<AppSettings>): Promise<AppSettings> {
+    try {
+      const current = await this.getSettings();
+      const nextSettings = { ...current, ...updates };
+      settingsCache = nextSettings;
+      await AsyncStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(nextSettings));
+      return nextSettings;
+    } catch (e) {
+      console.error('Failed to update settings', e);
+      return settingsCache || DEFAULT_SETTINGS;
+    }
   },
 
   // NOTES

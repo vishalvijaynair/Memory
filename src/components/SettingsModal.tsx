@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Modal,
   View,
@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   ScrollView,
   Image,
+  Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CloseIcon } from './icons/CloseIcon';
@@ -14,6 +15,8 @@ import { BellIcon } from './icons/BellIcon';
 import colors from '../constants/colors';
 import { METRICS } from '../constants/styles';
 import { APP_CONFIG } from '../config/appConfig';
+import { StorageService } from '../services/storage';
+import { AppSettings } from '../types';
 
 const AppLogo = require('../assets/images/app_logo.png');
 
@@ -27,7 +30,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
 }) => {
   const insets = useSafeAreaInsets();
-  const [activeTab, setActiveTab] = useState<'about' | 'privacy' | 'packages'>('about');
+  const [activeTab, setActiveTab] = useState<'about' | 'privacy' | 'packages' | 'sound'>('about');
+  const [settings, setSettings] = useState<AppSettings | null>(null);
+
+  useEffect(() => {
+    if (visible) {
+      StorageService.getSettings().then(setSettings);
+    }
+  }, [visible]);
+
+  const handleUpdateSetting = async (updates: Partial<AppSettings>) => {
+    const nextSettings = await StorageService.updateSettings(updates);
+    setSettings(nextSettings);
+    
+    // Reschedule all active reminders with the new settings
+    const tasks = StorageService.getTasksSync();
+    const events = StorageService.getEventsSync();
+    if (tasks && events) {
+      import('../services/notifications').then(({ NotificationService }) => {
+        NotificationService.syncAll(tasks, events);
+      });
+    }
+  };
 
   return (
     <Modal
@@ -93,7 +117,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </View>
                 <View style={styles.statusTextBox}>
                   <Text style={styles.statusLabel}>Alarms & Sound</Text>
-                  <Text style={styles.statusValue}>Active (Default Tone)</Text>
+                  <Text style={styles.statusValue}>
+                    {settings?.muteUntil && settings.muteUntil > Date.now() ? 'Muted' : 'Active'}
+                  </Text>
                 </View>
               </View>
 
@@ -115,7 +141,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onPress={() => setActiveTab('about')}
               >
                 <Text style={[styles.tabButtonText, activeTab === 'about' && styles.tabButtonTextActive]}>
-                  About App
+                  About
                 </Text>
               </TouchableOpacity>
 
@@ -136,9 +162,114 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   Libraries
                 </Text>
               </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.tabButton, activeTab === 'sound' && styles.tabButtonActive]}
+                onPress={() => setActiveTab('sound')}
+              >
+                <Text style={[styles.tabButtonText, activeTab === 'sound' && styles.tabButtonTextActive]}>
+                  Sound
+                </Text>
+              </TouchableOpacity>
             </View>
 
             {/* Tab Contents */}
+            {activeTab === 'sound' && settings && (
+              <View style={styles.sectionCard}>
+                <View style={[styles.settingRow, { marginBottom: 16 }]}>
+                  <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>Mute Notifications</Text>
+                  <Switch
+                    value={!!(settings.muteUntil && settings.muteUntil > Date.now())}
+                    onValueChange={(val) => {
+                      if (val) {
+                        handleUpdateSetting({ 
+                          muteUntil: Date.now() + (1 * 60 * 60 * 1000), 
+                          muteDuration: 1 * 60 * 60 * 1000 
+                        });
+                      } else {
+                        handleUpdateSetting({ muteUntil: null, muteDuration: null });
+                      }
+                    }}
+                    trackColor={{ false: colors.BORDER_ROW, true: colors.FAB_GLOW }}
+                    thumbColor={colors.WHITE}
+                  />
+                </View>
+
+                {!!(settings.muteUntil && settings.muteUntil > Date.now()) && (
+                  <View style={[styles.radioGroup, { marginBottom: 16 }]}>
+                    {[
+                      { label: 'Mute for 1 Hour', value: 1 * 60 * 60 * 1000 },
+                      { label: 'Mute for 4 Hours', value: 4 * 60 * 60 * 1000 },
+                      { label: 'Mute for 8 Hours', value: 8 * 60 * 60 * 1000 },
+                      { label: 'Mute for 24 Hours', value: 24 * 60 * 60 * 1000 },
+                    ].map((opt) => {
+                      const isMutedMatch = settings.muteDuration === opt.value;
+                      
+                      return (
+                        <TouchableOpacity
+                          key={opt.label}
+                          style={styles.radioOption}
+                          onPress={() => handleUpdateSetting({ 
+                            muteUntil: Date.now() + opt.value,
+                            muteDuration: opt.value,
+                          })}
+                        >
+                          <View style={[styles.radioCircle, isMutedMatch && styles.radioCircleActive]}>
+                            {isMutedMatch && <View style={styles.radioDot} />}
+                          </View>
+                          <Text style={styles.radioLabel}>{opt.label}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+
+                <View style={styles.divider} />
+
+                <Text style={styles.sectionHeading}>Notification Sound</Text>
+                <View style={styles.radioGroup}>
+                  {[
+                    { label: 'Default Chime', value: 'notification_sound.wav' },
+                    { label: 'Sound 2', value: 'notif2.mp3' },
+                    { label: 'Sound 3', value: 'notif3.mp3' },
+                  ].map((opt) => (
+                    <TouchableOpacity
+                      key={opt.value}
+                      style={styles.radioOption}
+                      onPress={() => handleUpdateSetting({ notificationSound: opt.value as AppSettings['notificationSound'] })}
+                    >
+                      <View style={[styles.radioCircle, settings.notificationSound === opt.value && styles.radioCircleActive]}>
+                        {settings.notificationSound === opt.value && <View style={styles.radioDot} />}
+                      </View>
+                      <Text style={styles.radioLabel}>{opt.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <View style={styles.divider} />
+
+                <Text style={styles.sectionHeading}>Alarm Sound</Text>
+                <View style={styles.radioGroup}>
+                  {[
+                    { label: 'Default Alarm', value: 'alarm.wav' },
+                    { label: 'iPhone Alarm', value: 'alarm2.mp3' },
+                    { label: 'Morning Flower', value: 'alarm3.mp3' },
+                  ].map((opt) => (
+                    <TouchableOpacity
+                      key={opt.value}
+                      style={styles.radioOption}
+                      onPress={() => handleUpdateSetting({ alarmSound: opt.value as AppSettings['alarmSound'] })}
+                    >
+                      <View style={[styles.radioCircle, settings.alarmSound === opt.value && styles.radioCircleActive]}>
+                        {settings.alarmSound === opt.value && <View style={styles.radioDot} />}
+                      </View>
+                      <Text style={styles.radioLabel}>{opt.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            )}
+
             {activeTab === 'about' && (
               <View style={styles.sectionCard}>
                 <Text style={styles.sectionHeading}>{APP_CONFIG.aboutApp.title}</Text>
@@ -371,6 +502,46 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.WHITE,
     marginBottom: 12,
+  },
+  settingRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  divider: {
+    height: 1,
+    backgroundColor: colors.BORDER_ROW,
+    marginVertical: 16,
+  },
+  radioGroup: {
+    gap: 12,
+  },
+  radioOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  radioCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: colors.TEXT_MUTED,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  radioCircleActive: {
+    borderColor: colors.FAB_GLOW,
+  },
+  radioDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.FAB_GLOW,
+  },
+  radioLabel: {
+    fontSize: 14,
+    color: colors.WHITE,
   },
   paragraph: {
     fontSize: 14,

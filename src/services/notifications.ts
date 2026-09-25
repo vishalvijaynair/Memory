@@ -17,6 +17,7 @@ import notifee, {
 import { Platform } from 'react-native';
 import { TaskItem, EventItem } from '../types';
 import { toTimestamp } from '../utils/dateTime';
+import { StorageService } from './storage';
 
 // Bump version suffix whenever channel settings (sound, importance) need to change.
 // Android channels are immutable after first creation.
@@ -36,32 +37,27 @@ export const NotificationService = {
   },
 
   // ---------------------------------------------------------------------------
-  // Android channel (lazy, one-time setup)
+  // Android channel (lazy, setup per sound)
   // ---------------------------------------------------------------------------
-  async ensureChannel(): Promise<string> {
-    if (channelReady || Platform.OS !== 'android') return CHANNEL_ID;
-    try {
-      // Clean up legacy channels if present
-      try {
-        await notifee.deleteChannel('memory_reminders');
-        await notifee.deleteChannel('memory_alarms_v1');
-        await notifee.deleteChannel('memory_alarms_v2');
-      } catch {
-        /* ignore delete errors */
-      }
+  async ensureChannel(soundName: string, isSilent: boolean = false): Promise<string> {
+    if (Platform.OS !== 'android') return 'default';
+    
+    // Android requires sound name without extension
+    const soundNameNoExt = soundName.replace(/\.[^/.]+$/, "");
+    const channelId = isSilent ? 'memory_silent_v1' : `memory_alarms_v4_${soundNameNoExt}`;
 
+    try {
       await notifee.createChannel({
-        id: CHANNEL_ID,
-        name: 'Memory Reminders & Alarms',
-        importance: AndroidImportance.HIGH,
-        sound: 'notification_sound',
-        vibration: true,
+        id: channelId,
+        name: isSilent ? 'Memory Silent Reminders' : 'Memory Reminders & Alarms',
+        importance: isSilent ? AndroidImportance.LOW : AndroidImportance.HIGH,
+        sound: isSilent ? undefined : soundNameNoExt,
+        vibration: !isSilent,
       });
-      channelReady = true;
     } catch {
       /* ignore channel creation errors */
     }
-    return CHANNEL_ID;
+    return channelId;
   },
 
   // ---------------------------------------------------------------------------
@@ -143,8 +139,14 @@ export const NotificationService = {
   // ---------------------------------------------------------------------------
   async _schedule(id: string, title: string, body: string, timestamp: number): Promise<void> {
     try {
-      const channelId = await this.ensureChannel();
+      const settings = StorageService.getSettingsSync();
+      const isMuted = settings.muteUntil !== null && timestamp < settings.muteUntil;
+      const soundName = settings.notificationSound;
+      
+      const channelId = await this.ensureChannel(soundName, isMuted);
       const trigger: TimestampTrigger = { type: TriggerType.TIMESTAMP, timestamp };
+
+      const soundNameNoExt = soundName.replace(/\.[^/.]+$/, "");
 
       await notifee.createTriggerNotification(
         {
@@ -153,15 +155,15 @@ export const NotificationService = {
           body,
           android: {
             channelId,
-            importance: AndroidImportance.HIGH,
+            importance: isMuted ? AndroidImportance.LOW : AndroidImportance.HIGH,
             category: AndroidCategory.ALARM,
-            fullScreenAction: { id: 'default' },
-            sound: 'notification_sound',
+            fullScreenAction: isMuted ? undefined : { id: 'default' },
+            sound: isMuted ? undefined : soundNameNoExt,
             pressAction: { id: 'default' },
           },
           ios: {
-            sound: 'notification_sound.wav',
-            foregroundPresentationOptions: { banner: true, sound: true, badge: true },
+            sound: isMuted ? undefined : soundName,
+            foregroundPresentationOptions: { banner: true, sound: !isMuted, badge: true },
           },
         },
         trigger,

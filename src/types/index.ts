@@ -55,3 +55,10 @@ export interface ReminderItem {
   category: ReminderCategory;
   completed?: boolean;
 }
+
+export interface AppSettings {
+  alarmSound: 'alarm.wav' | 'alarm2.mp3' | 'alarm3.mp3';
+  notificationSound: 'notification_sound.wav' | 'notif2.mp3' | 'notif3.mp3';
+  muteUntil: number | null;
+  muteDuration: number | null;
+}
