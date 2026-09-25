@@ -45,8 +45,9 @@ const MONTHS_SHORT = [
 
 const DAYS_OF_WEEK = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
-// Generate a list of years from 2024 to 2035
-const YEARS = Array.from({ length: 12 }, (_, i) => 2024 + i);
+// Generate a list of years from current year to 12 years in future
+const currentSystemYear = new Date().getFullYear();
+const YEARS = Array.from({ length: 12 }, (_, i) => currentSystemYear + i);
 
 const HOURS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // All 60 minutes (00 to 59)
@@ -61,6 +62,7 @@ interface DatePickerModalProps {
   onSelectDate: (formattedDate: string) => void;
   accentColor?: string;
   initialDate?: string;
+  disablePastDates?: boolean;
 }
 
 export const DatePickerModal: React.FC<DatePickerModalProps> = ({
@@ -69,39 +71,78 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
   onSelectDate,
   accentColor = colors.TASKS_GLOW,
   initialDate,
+  disablePastDates = true,
 }) => {
   const now = new Date();
-  const [currentYear, setCurrentYear] = useState(now.getFullYear());
-  const [currentMonth, setCurrentMonth] = useState(now.getMonth());
-  const [selectedDay, setSelectedDay] = useState<number>(now.getDate());
+  const todayYear = now.getFullYear();
+  const todayMonth = now.getMonth();
+  const todayDate = now.getDate();
+
+  const [currentYear, setCurrentYear] = useState(todayYear);
+  const [currentMonth, setCurrentMonth] = useState(todayMonth);
+  const [selectedDay, setSelectedDay] = useState<number>(todayDate);
   
   // 'calendar' | 'monthDropdown' | 'yearDropdown'
   const [viewMode, setViewMode] = useState<'calendar' | 'monthDropdown' | 'yearDropdown'>('calendar');
+
+  const isYearPast = (year: number) => {
+    if (!disablePastDates) return false;
+    return year < todayYear;
+  };
+
+  const isMonthPast = (monthIdx: number, year: number = currentYear) => {
+    if (!disablePastDates) return false;
+    if (year < todayYear) return true;
+    if (year === todayYear && monthIdx < todayMonth) return true;
+    return false;
+  };
+
+  const isDayPast = (day: number, month: number = currentMonth, year: number = currentYear) => {
+    if (!disablePastDates) return false;
+    if (year < todayYear) return true;
+    if (year === todayYear && month < todayMonth) return true;
+    if (year === todayYear && month === todayMonth && day < todayDate) return true;
+    return false;
+  };
 
   // Reset or parse initial date when modal opens
   useEffect(() => {
     if (visible) {
       setViewMode('calendar');
+      const today = new Date();
+      const tYear = today.getFullYear();
+      const tMonth = today.getMonth();
+      const tDate = today.getDate();
+
       if (initialDate) {
         const parsed = new Date(initialDate);
         if (!isNaN(parsed.getTime())) {
-          setCurrentYear(parsed.getFullYear());
-          setCurrentMonth(parsed.getMonth());
-          setSelectedDay(parsed.getDate());
-          return;
+          const pYear = parsed.getFullYear();
+          const pMonth = parsed.getMonth();
+          const pDay = parsed.getDate();
+          if (!disablePastDates || !isDayPast(pDay, pMonth, pYear)) {
+            setCurrentYear(pYear);
+            setCurrentMonth(pMonth);
+            setSelectedDay(pDay);
+            return;
+          }
         }
       }
-      const today = new Date();
-      setCurrentYear(today.getFullYear());
-      setCurrentMonth(today.getMonth());
-      setSelectedDay(today.getDate());
+      setCurrentYear(tYear);
+      setCurrentMonth(tMonth);
+      setSelectedDay(tDate);
     }
-  }, [visible, initialDate]);
+  }, [visible, initialDate, disablePastDates]);
 
   const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
   const startDayOfWeek = new Date(currentYear, currentMonth, 1).getDay();
 
+  const canGoPrevMonth = !disablePastDates || (
+    currentYear > todayYear || (currentYear === todayYear && currentMonth > todayMonth)
+  );
+
   const handlePrevMonth = () => {
+    if (!canGoPrevMonth) return;
     if (currentMonth === 0) {
       setCurrentMonth(11);
       setCurrentYear((y) => y - 1);
@@ -127,8 +168,14 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
 
   const handleConfirm = () => {
     const day = Math.min(selectedDay, daysInMonth);
-    const formatted = formatSelectedDate(day, currentMonth, currentYear);
-    onSelectDate(formatted);
+    if (disablePastDates && isDayPast(day, currentMonth, currentYear)) {
+      const today = new Date();
+      const formatted = formatSelectedDate(today.getDate(), today.getMonth(), today.getFullYear());
+      onSelectDate(formatted);
+    } else {
+      const formatted = formatSelectedDate(day, currentMonth, currentYear);
+      onSelectDate(formatted);
+    }
     onClose();
   };
 
@@ -190,11 +237,12 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
               {/* Month & Year Header with Dropdown Buttons */}
               <View style={styles.monthNavRow}>
                 <TouchableOpacity
-                  style={styles.navBtn}
+                  style={[styles.navBtn, !canGoPrevMonth && { opacity: 0.25 }]}
                   onPress={handlePrevMonth}
+                  disabled={!canGoPrevMonth}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <Text style={styles.navBtnText}>‹</Text>
+                  <Text style={[styles.navBtnText, !canGoPrevMonth && { color: colors.TEXT_MUTED }]}>‹</Text>
                 </TouchableOpacity>
 
                 <View style={styles.dropdownButtonsRow}>
@@ -263,17 +311,21 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                   <View style={styles.monthsGrid}>
                     {MONTHS_SHORT.map((mShort, idx) => {
                       const isSelected = idx === currentMonth;
+                      const isPast = isMonthPast(idx, currentYear);
                       return (
                         <TouchableOpacity
                           key={mShort}
+                          disabled={isPast}
                           style={[
                             styles.monthSelectCell,
                             isSelected && {
                               backgroundColor: accentColor,
                               borderColor: accentColor,
                             },
+                            isPast && { opacity: 0.25 },
                           ]}
                           onPress={() => {
+                            if (isPast) return;
                             setCurrentMonth(idx);
                             setViewMode('calendar');
                           }}
@@ -283,6 +335,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                             style={[
                               styles.monthSelectText,
                               isSelected && { color: colors.WHITE, fontWeight: '700' },
+                              isPast && { color: colors.TEXT_MUTED },
                             ]}
                           >
                             {mShort}
@@ -302,18 +355,25 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                     <View style={styles.yearsGrid}>
                       {YEARS.map((y) => {
                         const isSelected = y === currentYear;
+                        const isPast = isYearPast(y);
                         return (
                           <TouchableOpacity
                             key={y}
+                            disabled={isPast}
                             style={[
                               styles.yearSelectCell,
                               isSelected && {
                                 backgroundColor: accentColor,
                                 borderColor: accentColor,
                               },
+                              isPast && { opacity: 0.25 },
                             ]}
                             onPress={() => {
+                              if (isPast) return;
                               setCurrentYear(y);
+                              if (y === todayYear && currentMonth < todayMonth) {
+                                setCurrentMonth(todayMonth);
+                              }
                               setViewMode('calendar');
                             }}
                             activeOpacity={0.7}
@@ -322,6 +382,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                               style={[
                                 styles.yearSelectText,
                                 isSelected && { color: colors.WHITE, fontWeight: '700' },
+                                isPast && { color: colors.TEXT_MUTED },
                               ]}
                             >
                               {y}
@@ -356,15 +417,17 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                     {/* Day numbers */}
                     {Array.from({ length: daysInMonth }).map((_, i) => {
                       const dayNum = i + 1;
-                      const isSelected = dayNum === selectedDay;
+                      const isPast = isDayPast(dayNum, currentMonth, currentYear);
+                      const isSelected = dayNum === selectedDay && !isPast;
                       const isToday =
-                        dayNum === now.getDate() &&
-                        currentMonth === now.getMonth() &&
-                        currentYear === now.getFullYear();
+                        dayNum === todayDate &&
+                        currentMonth === todayMonth &&
+                        currentYear === todayYear;
 
                       return (
                         <TouchableOpacity
                           key={dayNum}
+                          disabled={isPast}
                           style={[
                             styles.dayCell,
                             isSelected && {
@@ -376,8 +439,14 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                               borderColor: accentColor,
                               borderRadius: 18,
                             },
+                            isPast && {
+                              opacity: 0.25,
+                            },
                           ]}
-                          onPress={() => setSelectedDay(dayNum)}
+                          onPress={() => {
+                            if (isPast) return;
+                            setSelectedDay(dayNum);
+                          }}
                           activeOpacity={0.6}
                         >
                           <Text
@@ -385,6 +454,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                               styles.dayNumText,
                               isSelected && { color: colors.WHITE, fontWeight: '700' },
                               isToday && !isSelected && { color: accentColor, fontWeight: '700' },
+                              isPast && { color: colors.TEXT_MUTED },
                             ]}
                           >
                             {dayNum}
@@ -718,6 +788,7 @@ interface DateTimeSelectorProps {
   dateLabel?: string;
   timeLabel?: string;
   showTime?: boolean;
+  disablePastDates?: boolean;
 }
 
 export const DateTimeSelector: React.FC<DateTimeSelectorProps> = ({
@@ -729,6 +800,7 @@ export const DateTimeSelector: React.FC<DateTimeSelectorProps> = ({
   dateLabel = 'Date',
   timeLabel = 'Time',
   showTime = true,
+  disablePastDates = true,
 }) => {
   const [dateModalOpen, setDateModalOpen] = useState(false);
   const [timeModalOpen, setTimeModalOpen] = useState(false);
@@ -800,6 +872,7 @@ export const DateTimeSelector: React.FC<DateTimeSelectorProps> = ({
         onSelectDate={onChangeDate}
         accentColor={accentColor}
         initialDate={date}
+        disablePastDates={disablePastDates}
       />
 
       <TimePickerModal
