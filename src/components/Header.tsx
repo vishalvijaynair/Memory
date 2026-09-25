@@ -8,6 +8,7 @@ import {
   Alert,
 } from 'react-native';
 import { BellIcon } from './icons/BellIcon';
+import { SettingsIcon } from './icons/SettingsIcon';
 import colors from '../constants/colors';
 import { typography, commonStyles } from '../constants/styles';
 
@@ -15,14 +16,16 @@ const AppLogo = require('../assets/images/app_logo.png');
 
 interface HeaderProps {
   onPressNotifications?: () => void;
+  onPressSettings?: () => void;
   hasUnreadNotifications?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   onPressNotifications,
+  onPressSettings,
   hasUnreadNotifications = true,
 }) => {
-  const handlePress = () => {
+  const handlePressNotifications = () => {
     if (onPressNotifications) {
       onPressNotifications();
     } else {
@@ -42,17 +45,31 @@ export const Header: React.FC<HeaderProps> = ({
         />
         <Text style={typography.headerTitle}>Memory</Text>
       </View>
-      
-      <TouchableOpacity
-        style={styles.bellButton}
-        onPress={handlePress}
-        activeOpacity={0.7}
-        accessibilityRole="button"
-        accessibilityLabel="Notifications"
-      >
-        <BellIcon size={22} color={colors.WHITE} />
-        {hasUnreadNotifications && <View style={styles.notificationDot} />}
-      </TouchableOpacity>
+
+      <View style={styles.actionsContainer}>
+        {onPressSettings && (
+          <TouchableOpacity
+            style={styles.headerButton}
+            onPress={onPressSettings}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+          >
+            <SettingsIcon size={21} color={colors.WHITE} />
+          </TouchableOpacity>
+        )}
+
+        <TouchableOpacity
+          style={styles.headerButton}
+          onPress={handlePressNotifications}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Notifications"
+        >
+          <BellIcon size={21} color={colors.WHITE} />
+          {hasUnreadNotifications && <View style={styles.notificationDot} />}
+        </TouchableOpacity>
+      </View>
     </View>
   );
 };
@@ -75,19 +92,26 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
   },
-  bellButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  actionsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  headerButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: colors.BELL_BG,
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
+    borderWidth: 1,
+    borderColor: colors.BORDER_MODAL,
   },
   notificationDot: {
     position: 'absolute',
-    top: 10,
-    right: 12,
+    top: 9,
+    right: 10,
     width: 8,
     height: 8,
     borderRadius: 4,

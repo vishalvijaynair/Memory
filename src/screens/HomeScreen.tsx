@@ -21,6 +21,7 @@ import { commonStyles, METRICS } from '../constants/styles';
 import { SCREENS, ScreenType } from '../constants/screens';
 
 import { NotificationModal } from '../components/NotificationModal';
+import { SettingsModal } from '../components/SettingsModal';
 import { RemindersService } from '../services/reminders';
 
 interface HomeScreenProps {
@@ -32,6 +33,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
   const insets = useSafeAreaInsets();
   const [modalVisible, setModalVisible] = useState(false);
   const [notificationModalVisible, setNotificationModalVisible] = useState(false);
+  const [settingsModalVisible, setSettingsModalVisible] = useState(false);
   const [hasUnreadAlerts, setHasUnreadAlerts] = useState(false);
 
   const refreshAlertStatus = async () => {
@@ -83,6 +85,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
       <Header
         hasUnreadNotifications={hasUnreadAlerts}
         onPressNotifications={handleNotificationPress}
+        onPressSettings={() => setSettingsModalVisible(true)}
       />
 
       {/* 2x2 Cards Grid */}
@@ -149,6 +152,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
         }}
         onNavigateToScreen={onNavigate}
         onRefreshHomeScreen={refreshAlertStatus}
+      />
+
+      {/* App Settings & Info Modal */}
+      <SettingsModal
+        visible={settingsModalVisible}
+        onClose={() => setSettingsModalVisible(false)}
       />
     </View>
   );
