@@ -146,7 +146,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                     label="Event Title"
                     value={title}
                     onChangeText={setTitle}
-                    placeholder="e.g., Team Sync, Dinner, Flight..."
+                    placeholder="Team sync, dinner, flight..."
                     maxLength={100}
                   />
 
@@ -166,7 +166,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                     label="Location / Link (Optional)"
                     value={location}
                     onChangeText={setLocation}
-                    placeholder="e.g., Downtown Bistro or Zoom link..."
+                    placeholder="Downtown Bistro or Zoom link..."
                   />
 
                   {/* Notes & Agenda with List Formatting */}

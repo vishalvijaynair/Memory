@@ -130,7 +130,7 @@ export const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
                     label="Title / Idea"
                     value={title}
                     onChangeText={setTitle}
-                    placeholder="e.g., Book notes, app ideas, insights..."
+                    placeholder="Book notes, app ideas, insights..."
                     maxLength={100}
                     returnKeyType="next"
                   />

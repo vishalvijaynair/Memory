@@ -136,7 +136,7 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
                     label="Goal Title"
                     value={title}
                     onChangeText={setTitle}
-                    placeholder="e.g., Learn a new language, Going to Gym..."
+                    placeholder="Learn a new language, going to gym..."
                     maxLength={100}
                   />
 

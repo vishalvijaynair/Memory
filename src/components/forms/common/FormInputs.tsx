@@ -8,7 +8,7 @@ interface FormTitleInputProps {
   label: string;
   value: string;
   onChangeText: (text: string) => void;
-  placeholder: string;
+  placeholder?: string;
   maxLength?: number;
   returnKeyType?: TextInputProps['returnKeyType'];
 }
@@ -41,7 +41,7 @@ interface FormDescriptionInputProps {
   label: string;
   value: string;
   onChangeText: (text: string) => void;
-  placeholder: string;
+  placeholder?: string;
   accentColor: string;
 }
 

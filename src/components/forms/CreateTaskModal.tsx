@@ -150,7 +150,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                     label="Task Title"
                     value={title}
                     onChangeText={setTitle}
-                    placeholder="e.g., Buy groceries, pay electricity bill..."
+                    placeholder="Buy groceries, pay electricity bill..."
                     maxLength={100}
                   />
 
