@@ -59,7 +59,9 @@ export const RootStack: React.FC = () => {
   }, [activeAlarm, dismissAlarm]);
 
   const handleStop = useCallback(async () => {
-    if (activeAlarm) await NotificationService.cancel(activeAlarm.id);
+    if (activeAlarm) {
+      await NotificationService.cancel(activeAlarm.id);
+    }
     dismissAlarm();
   }, [activeAlarm, dismissAlarm]);
 

@@ -12,31 +12,54 @@ import notifee, {
   AndroidImportance,
   TimestampTrigger,
   AuthorizationStatus,
+  AndroidCategory,
 } from '@notifee/react-native';
 import { Platform } from 'react-native';
 import { TaskItem, EventItem } from '../types';
 import { toTimestamp } from '../utils/dateTime';
 
-const CHANNEL_ID = 'memory_reminders';
+// Bump version suffix whenever channel settings (sound, importance) need to change.
+// Android channels are immutable after first creation.
+const CHANNEL_ID = 'memory_alarms_v3';
 let channelReady = false;
+let pendingAlarmPayload: { id: string; title: string; body: string } | null = null;
 
 export const NotificationService = {
+  setPendingAlarm(alarm: { id: string; title: string; body: string } | null) {
+    pendingAlarmPayload = alarm;
+  },
+
+  consumePendingAlarm(): { id: string; title: string; body: string } | null {
+    const alarm = pendingAlarmPayload;
+    pendingAlarmPayload = null;
+    return alarm;
+  },
+
   // ---------------------------------------------------------------------------
   // Android channel (lazy, one-time setup)
   // ---------------------------------------------------------------------------
   async ensureChannel(): Promise<string> {
     if (channelReady || Platform.OS !== 'android') return CHANNEL_ID;
     try {
+      // Clean up legacy channels if present
+      try {
+        await notifee.deleteChannel('memory_reminders');
+        await notifee.deleteChannel('memory_alarms_v1');
+        await notifee.deleteChannel('memory_alarms_v2');
+      } catch {
+        /* ignore delete errors */
+      }
+
       await notifee.createChannel({
         id: CHANNEL_ID,
         name: 'Memory Reminders & Alarms',
         importance: AndroidImportance.HIGH,
-        sound: 'default',
+        sound: 'notification_sound',
         vibration: true,
       });
       channelReady = true;
-    } catch (e) {
-      console.error('[NotificationService] Failed to create channel', e);
+    } catch {
+      /* ignore channel creation errors */
     }
     return CHANNEL_ID;
   },
@@ -48,8 +71,7 @@ export const NotificationService = {
     try {
       const settings = await notifee.getNotificationSettings();
       return settings.authorizationStatus >= AuthorizationStatus.AUTHORIZED;
-    } catch (e) {
-      console.error('[NotificationService] Error checking permissions', e);
+    } catch {
       return false;
     }
   },
@@ -58,8 +80,7 @@ export const NotificationService = {
     try {
       const settings = await notifee.requestPermission();
       return settings.authorizationStatus >= AuthorizationStatus.AUTHORIZED;
-    } catch (e) {
-      console.error('[NotificationService] Error requesting permissions', e);
+    } catch {
       return false;
     }
   },
@@ -112,8 +133,8 @@ export const NotificationService = {
   async cancel(alertId: string): Promise<void> {
     try {
       await notifee.cancelNotification(alertId);
-    } catch (e) {
-      console.error('[NotificationService] Failed to cancel', alertId, e);
+    } catch {
+      /* ignore cancel errors */
     }
   },
 
@@ -133,18 +154,20 @@ export const NotificationService = {
           android: {
             channelId,
             importance: AndroidImportance.HIGH,
-            sound: 'default',
+            category: AndroidCategory.ALARM,
+            fullScreenAction: { id: 'default' },
+            sound: 'notification_sound',
             pressAction: { id: 'default' },
           },
           ios: {
-            sound: 'default',
+            sound: 'notification_sound.wav',
             foregroundPresentationOptions: { banner: true, sound: true, badge: true },
           },
         },
         trigger,
       );
-    } catch (e) {
-      console.error('[NotificationService] Failed to schedule', id, e);
+    } catch {
+      /* ignore scheduling errors */
     }
   },
 };
