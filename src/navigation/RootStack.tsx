@@ -16,11 +16,11 @@ import { NotificationBanner } from '../components/common/NotificationBanner';
 import { AlarmOverlay } from '../components/common/AlarmOverlay';
 import { NotificationService } from '../services/notifications';
 import { useNotifications } from '../hooks/useNotifications';
-import { ScreenType } from '../types';
+import { SCREENS, ScreenType } from '../constants/screens';
 import colors from '../constants/colors';
 
 export const RootStack: React.FC = () => {
-  const [currentScreen, setCurrentScreen] = useState<ScreenType>('home');
+  const [currentScreen, setCurrentScreen] = useState<ScreenType>(SCREENS.HOME);
   const [openCreateDirectly, setOpenCreateDirectly] = useState(false);
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
@@ -31,12 +31,12 @@ export const RootStack: React.FC = () => {
     Animated.timing(fadeAnim, { toValue: 1, duration: 180, useNativeDriver: true }).start();
   }, [fadeAnim]);
 
-  const goHome = useCallback(() => animateTo('home'), [animateTo]);
+  const goHome = useCallback(() => animateTo(SCREENS.HOME), [animateTo]);
 
   // Android hardware back button
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (currentScreen !== 'home') { goHome(); return true; }
+      if (currentScreen !== SCREENS.HOME) { goHome(); return true; }
       return false;
     });
     return () => sub.remove();
@@ -76,11 +76,11 @@ export const RootStack: React.FC = () => {
         onStop={handleStop}
       />
 
-      {currentScreen === 'home'   && <HomeScreen onNavigate={animateTo} />}
-      {currentScreen === 'notes'  && <NotesScreen  onBack={goHome} openCreateDirectly={openCreateDirectly} />}
-      {currentScreen === 'tasks'  && <TasksScreen  onBack={goHome} openCreateDirectly={openCreateDirectly} />}
-      {currentScreen === 'events' && <EventsScreen onBack={goHome} openCreateDirectly={openCreateDirectly} />}
-      {currentScreen === 'goals'  && <GoalsScreen  onBack={goHome} openCreateDirectly={openCreateDirectly} />}
+      {currentScreen === SCREENS.HOME   && <HomeScreen onNavigate={animateTo} />}
+      {currentScreen === SCREENS.NOTES  && <NotesScreen  onBack={goHome} openCreateDirectly={openCreateDirectly} />}
+      {currentScreen === SCREENS.TASKS  && <TasksScreen  onBack={goHome} openCreateDirectly={openCreateDirectly} />}
+      {currentScreen === SCREENS.EVENTS && <EventsScreen onBack={goHome} openCreateDirectly={openCreateDirectly} />}
+      {currentScreen === SCREENS.GOALS  && <GoalsScreen  onBack={goHome} openCreateDirectly={openCreateDirectly} />}
     </Animated.View>
   );
 };

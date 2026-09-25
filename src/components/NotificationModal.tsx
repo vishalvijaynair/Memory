@@ -21,7 +21,7 @@ import { ReminderItem, ReminderCategory } from '../types';
 import { StorageService } from '../services/storage';
 import colors from '../constants/colors';
 import { METRICS } from '../constants/styles';
-import { ScreenType } from '../types';
+import { SCREENS, ScreenType } from '../constants/screens';
 
 interface NotificationModalProps {
   visible: boolean;
@@ -78,9 +78,9 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
   const handleItemPress = (item: ReminderItem) => {
     onClose();
     if (onNavigateToScreen) {
-      if (item.type === 'task') onNavigateToScreen('tasks');
-      else if (item.type === 'event') onNavigateToScreen('events');
-      else if (item.type === 'goal') onNavigateToScreen('goals');
+      if (item.type === 'task') onNavigateToScreen(SCREENS.TASKS);
+      else if (item.type === 'event') onNavigateToScreen(SCREENS.EVENTS);
+      else if (item.type === 'goal') onNavigateToScreen(SCREENS.GOALS);
     }
   };
 

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Vibration, AppState, AppStateStatus, DeviceEventEmitter } from 'react-native';
 import notifee, { EventType, Event } from '@notifee/react-native';
-import { ScreenType } from '../types';
+import { SCREENS, ScreenType } from '../constants/screens';
 import { NotificationService } from '../services/notifications';
 
 export interface ActiveBannerAlert {
@@ -102,9 +102,9 @@ export function useNotifications(onNavigate: (screen: ScreenType) => void) {
   const dismissAlarm = () => setActiveAlarm(null);
 
   const handleBannerPress = (alert: ActiveBannerAlert) => {
-    if (alert.type === 'task') onNavigate('tasks');
-    else if (alert.type === 'event') onNavigate('events');
-    else if (alert.type === 'goal') onNavigate('goals');
+    if (alert.type === 'task') onNavigate(SCREENS.TASKS);
+    else if (alert.type === 'event') onNavigate(SCREENS.EVENTS);
+    else if (alert.type === 'goal') onNavigate(SCREENS.GOALS);
     dismissBanner();
   };
 

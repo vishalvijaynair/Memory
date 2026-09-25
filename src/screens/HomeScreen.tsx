@@ -18,7 +18,7 @@ import { StorageService } from '../services/storage';
 import { TaskItem } from '../types';
 import colors from '../constants/colors';
 import { commonStyles, METRICS } from '../constants/styles';
-import { ScreenType } from '../types';
+import { SCREENS, ScreenType } from '../constants/screens';
 
 import { NotificationModal } from '../components/NotificationModal';
 import { RemindersService } from '../services/reminders';
@@ -57,10 +57,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
 
   const handleSelectCreateType = (type: 'note' | 'task' | 'event' | 'goal') => {
     const screenMap: Record<string, ScreenType> = {
-      note: 'notes',
-      task: 'tasks',
-      event: 'events',
-      goal: 'goals',
+      note: SCREENS.NOTES,
+      task: SCREENS.TASKS,
+      event: SCREENS.EVENTS,
+      goal: SCREENS.GOALS,
     };
     onNavigate(screenMap[type], true);
   };

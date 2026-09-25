@@ -39,8 +39,8 @@ export interface GoalItem {
   createdAt: number;
 }
 
-export type ScreenType = 'home' | 'notes' | 'tasks' | 'events' | 'goals';
-export type FormType = 'none' | 'note' | 'task' | 'event' | 'goal';
+export { SCREENS, Routes, FORMS } from '../constants/screens';
+export type { ScreenType, FormType } from '../constants/screens';
 
 export type ReminderCategory = 'overdue' | 'today' | 'upcoming';
 
