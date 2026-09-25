@@ -19,11 +19,13 @@ import { commonStyles } from '../constants/styles';
 interface AddButtonProps {
   onPress: () => void;
   size?: number;
+  colorType?: 'default' | 'notes' | 'tasks' | 'events' | 'goals';
 }
 
 export const AddButton: React.FC<AddButtonProps> = ({
   onPress,
   size = 76,
+  colorType = 'default',
 }) => {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
@@ -47,6 +49,24 @@ export const AddButton: React.FC<AddButtonProps> = ({
 
   const radius = size / 2;
 
+  const getGradient = () => {
+    switch (colorType) {
+      case 'notes':
+        return [colors.NOTES_HIGHLIGHT, colors.NOTES_GLOW, colors.NOTES_BG_TOP];
+      case 'tasks':
+        return [colors.TASKS_HIGHLIGHT, colors.TASKS_GLOW, colors.TASKS_BG_TOP];
+      case 'events':
+        return [colors.EVENTS_HIGHLIGHT, colors.EVENTS_GLOW, colors.EVENTS_BG_TOP];
+      case 'goals':
+        return [colors.GOALS_HIGHLIGHT, colors.GOALS_GLOW, colors.GOALS_BG_TOP];
+      case 'default':
+      default:
+        return [colors.FAB_GRAD_TOP, colors.FAB_GRAD_MID, colors.FAB_GRAD_BOTTOM];
+    }
+  };
+
+  const [gradTop, gradMid, gradBottom] = getGradient();
+
   return (
     <Animated.View style={[{ transform: [{ scale: scaleAnim }] }, commonStyles.fabShadow]}>
       <Pressable
@@ -59,11 +79,11 @@ export const AddButton: React.FC<AddButtonProps> = ({
       >
         <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
           <Defs>
-            {/* Linear Gradient for Azure Glow */}
+            {/* Linear Gradient for Glow */}
             <LinearGradient id="fabGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <Stop offset="0%" stopColor={colors.FAB_GRAD_TOP} />
-              <Stop offset="30%" stopColor={colors.FAB_GRAD_MID} />
-              <Stop offset="100%" stopColor={colors.FAB_GRAD_BOTTOM} />
+              <Stop offset="0%" stopColor={gradTop} />
+              <Stop offset="30%" stopColor={gradMid} />
+              <Stop offset="100%" stopColor={gradBottom} />
             </LinearGradient>
 
             {/* Top Gloss Light */}

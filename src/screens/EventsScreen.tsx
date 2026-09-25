@@ -10,6 +10,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { EmptyState } from '../components/EmptyState';
+import { DiscardConfirmationModal } from '../components/common/DiscardConfirmationModal';
+import { AddButton } from '../components/AddButton';
 import { EventIcon } from '../components/icons/EventIcon';
 import { TrashIcon } from '../components/icons/TrashIcon';
 import { CreateEventModal } from '../components/forms/CreateEventModal';
@@ -32,6 +34,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getEventsSync());
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
   const [editingEvent, setEditingEvent] = useState<EventItem | null>(null);
+  const [itemToDelete, setItemToDelete] = useState<{ id: string, title: string } | null>(null);
 
   useEffect(() => {
     loadEvents();
@@ -50,17 +53,15 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   };
 
   const handleDeleteEvent = (id: string, title: string) => {
-    Alert.alert('Delete Event', `Are you sure you want to delete "${title}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          const updated = await StorageService.deleteEvent(id);
-          setEvents(updated);
-        },
-      },
-    ]);
+    setItemToDelete({ id, title });
+  };
+
+  const confirmDelete = async () => {
+    if (itemToDelete) {
+      const updated = await StorageService.deleteEvent(itemToDelete.id);
+      setEvents(updated);
+      setItemToDelete(null);
+    }
   };
 
   return (
@@ -136,6 +137,20 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         />
       )}
 
+      {/* Floating Action Button */}
+      {!loading && events.length > 0 && (
+        <View style={styles.fabContainer}>
+          <AddButton
+            onPress={() => {
+              setEditingEvent(null);
+              setModalVisible(true);
+            }}
+            size={70}
+            colorType="events"
+          />
+        </View>
+      )}
+
       <CreateEventModal
         visible={modalVisible}
         initialData={editingEvent}
@@ -145,6 +160,17 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         }}
         onSave={handleSaveEvent}
       />
+
+      <DiscardConfirmationModal
+        visible={!!itemToDelete}
+        title="Delete Event"
+        message={itemToDelete ? `Are you sure you want to delete event "${itemToDelete.title}"?` : ''}
+        icon={<TrashIcon size={28} color={colors.NOTIFICATION_RED} />}
+        keepEditingText="Cancel"
+        discardText="Delete"
+        onKeepEditing={() => setItemToDelete(null)}
+        onDiscard={confirmDelete}
+      />
     </View>
   );
 };
@@ -152,6 +178,12 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
 const styles = StyleSheet.create({
   loadingContainer: {
     flex: 1,
+  },
+  fabContainer: {
+    position: 'absolute',
+    bottom: 40,
+    alignSelf: 'center',
+    zIndex: 10,
   },
   listContent: {
     paddingHorizontal: METRICS.paddingHorizontal,

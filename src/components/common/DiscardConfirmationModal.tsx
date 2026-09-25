@@ -15,6 +15,7 @@ export interface DiscardConfirmationModalProps {
   message?: string;
   keepEditingText?: string;
   discardText?: string;
+  icon?: React.ReactNode;
   onKeepEditing: () => void;
   onDiscard: () => void;
 }
@@ -22,9 +23,10 @@ export interface DiscardConfirmationModalProps {
 export const DiscardConfirmationModal: React.FC<DiscardConfirmationModalProps> = ({
   visible,
   title = 'Discard Unsaved Changes?',
-  message = 'You have unsaved changes. Are you sure you want to discard them?',
+  message = 'You have unsaved changes. Discard them?',
   keepEditingText = 'Keep Editing',
   discardText = 'Discard',
+  icon,
   onKeepEditing,
   onDiscard,
 }) => {
@@ -40,11 +42,11 @@ export const DiscardConfirmationModal: React.FC<DiscardConfirmationModalProps> =
         <View style={styles.overlay}>
           <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
             <View style={styles.dialogCard}>
-              {/* Warning Icon Badge */}
-              <View style={styles.iconContainer}>
-                <Text style={styles.iconText}>⚠️</Text>
-              </View>
-
+              {icon && (
+                <View style={styles.iconContainer}>
+                  {icon}
+                </View>
+              )}
               {/* Title & Message */}
               <Text style={styles.title}>{title}</Text>
               <Text style={styles.message}>{message}</Text>
@@ -137,18 +139,9 @@ const styles = StyleSheet.create({
     elevation: 16,
   },
   iconContainer: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: 'rgba(244, 63, 94, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(244, 63, 94, 0.25)',
-    justifyContent: 'center',
+    marginBottom: 16,
     alignItems: 'center',
-    marginBottom: 14,
-  },
-  iconText: {
-    fontSize: 24,
+    justifyContent: 'center',
   },
   title: {
     fontSize: 18,

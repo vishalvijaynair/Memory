@@ -10,6 +10,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { EmptyState } from '../components/EmptyState';
+import { DiscardConfirmationModal } from '../components/common/DiscardConfirmationModal';
+import { AddButton } from '../components/AddButton';
 import { GoalIcon } from '../components/icons/GoalIcon';
 import { TrashIcon } from '../components/icons/TrashIcon';
 import { CreateGoalModal } from '../components/forms/CreateGoalModal';
@@ -32,6 +34,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getGoalsSync());
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
   const [editingGoal, setEditingGoal] = useState<GoalItem | null>(null);
+  const [itemToDelete, setItemToDelete] = useState<{ id: string, title: string } | null>(null);
 
   useEffect(() => {
     loadGoals();
@@ -51,17 +54,15 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
 
 
   const handleDeleteGoal = (id: string, title: string) => {
-    Alert.alert('Delete Goal', `Are you sure you want to delete "${title}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          const updated = await StorageService.deleteGoal(id);
-          setGoals(updated);
-        },
-      },
-    ]);
+    setItemToDelete({ id, title });
+  };
+
+  const confirmDelete = async () => {
+    if (itemToDelete) {
+      const updated = await StorageService.deleteGoal(itemToDelete.id);
+      setGoals(updated);
+      setItemToDelete(null);
+    }
   };
 
   return (
@@ -124,6 +125,20 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
         />
       )}
 
+      {/* Floating Action Button */}
+      {!loading && goals.length > 0 && (
+        <View style={styles.fabContainer}>
+          <AddButton
+            onPress={() => {
+              setEditingGoal(null);
+              setModalVisible(true);
+            }}
+            size={70}
+            colorType="goals"
+          />
+        </View>
+      )}
+
       <CreateGoalModal
         visible={modalVisible}
         initialData={editingGoal}
@@ -133,6 +148,17 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
         }}
         onSave={handleSaveGoal}
       />
+
+      <DiscardConfirmationModal
+        visible={!!itemToDelete}
+        title="Delete Goal"
+        message={itemToDelete ? `Are you sure you want to delete goal "${itemToDelete.title}"?` : ''}
+        icon={<TrashIcon size={28} color={colors.NOTIFICATION_RED} />}
+        keepEditingText="Cancel"
+        discardText="Delete"
+        onKeepEditing={() => setItemToDelete(null)}
+        onDiscard={confirmDelete}
+      />
     </View>
   );
 };
@@ -140,6 +166,12 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
 const styles = StyleSheet.create({
   loadingContainer: {
     flex: 1,
+  },
+  fabContainer: {
+    position: 'absolute',
+    bottom: 40,
+    alignSelf: 'center',
+    zIndex: 10,
   },
   listContent: {
     paddingHorizontal: METRICS.paddingHorizontal,

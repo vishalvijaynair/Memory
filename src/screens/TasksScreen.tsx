@@ -10,6 +10,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { EmptyState } from '../components/EmptyState';
+import { DiscardConfirmationModal } from '../components/common/DiscardConfirmationModal';
+import { AddButton } from '../components/AddButton';
 import { TaskIcon } from '../components/icons/TaskIcon';
 import { TrashIcon } from '../components/icons/TrashIcon';
 import { CheckmarkSmallIcon } from '../components/icons/CheckmarkSmallIcon';
@@ -34,6 +36,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   const [filter, setFilter] = useState<'all' | 'pending' | 'completed'>('all');
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
+  const [itemToDelete, setItemToDelete] = useState<{ id: string, title: string } | null>(null);
 
   useEffect(() => {
     loadTasks();
@@ -57,17 +60,15 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   };
 
   const handleDeleteTask = (id: string, title: string) => {
-    Alert.alert('Delete Task', `Are you sure you want to delete "${title}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          const updated = await StorageService.deleteTask(id);
-          setTasks(updated);
-        },
-      },
-    ]);
+    setItemToDelete({ id, title });
+  };
+
+  const confirmDelete = async () => {
+    if (itemToDelete) {
+      const updated = await StorageService.deleteTask(itemToDelete.id);
+      setTasks(updated);
+      setItemToDelete(null);
+    }
   };
 
   const filteredTasks = tasks.filter((t) => {
@@ -181,6 +182,20 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
         />
       )}
 
+      {/* Floating Action Button */}
+      {!loading && filteredTasks.length > 0 && (
+        <View style={styles.fabContainer}>
+          <AddButton
+            onPress={() => {
+              setEditingTask(null);
+              setModalVisible(true);
+            }}
+            size={70}
+            colorType="tasks"
+          />
+        </View>
+      )}
+
       <CreateTaskModal
         visible={modalVisible}
         initialData={editingTask}
@@ -190,6 +205,17 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
         }}
         onSave={handleSaveTask}
       />
+
+      <DiscardConfirmationModal
+        visible={!!itemToDelete}
+        title="Delete Task"
+        message={itemToDelete ? `Are you sure you want to delete task "${itemToDelete.title}"?` : ''}
+        icon={<TrashIcon size={28} color={colors.NOTIFICATION_RED} />}
+        keepEditingText="Cancel"
+        discardText="Delete"
+        onKeepEditing={() => setItemToDelete(null)}
+        onDiscard={confirmDelete}
+      />
     </View>
   );
 };
@@ -197,6 +223,12 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
 const styles = StyleSheet.create({
   loadingContainer: {
     flex: 1,
+  },
+  fabContainer: {
+    position: 'absolute',
+    bottom: 40,
+    alignSelf: 'center',
+    zIndex: 10,
   },
   filterRow: {
     flexDirection: 'row',

@@ -10,6 +10,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { EmptyState } from '../components/EmptyState';
+import { DiscardConfirmationModal } from '../components/common/DiscardConfirmationModal';
+import { AddButton } from '../components/AddButton';
 import { NoteIcon } from '../components/icons/NoteIcon';
 import { TrashIcon } from '../components/icons/TrashIcon';
 import { CreateNoteModal } from '../components/forms/CreateNoteModal';
@@ -32,6 +34,7 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getNotesSync());
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
   const [editingNote, setEditingNote] = useState<NoteItem | null>(null);
+  const [itemToDelete, setItemToDelete] = useState<{id: string, title: string} | null>(null);
 
   useEffect(() => {
     loadNotes();
@@ -50,17 +53,15 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
   };
 
   const handleDeleteNote = (id: string, title: string) => {
-    Alert.alert('Delete Note', `Are you sure you want to delete "${title}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          const updated = await StorageService.deleteNote(id);
-          setNotes(updated);
-        },
-      },
-    ]);
+    setItemToDelete({ id, title });
+  };
+
+  const confirmDelete = async () => {
+    if (itemToDelete) {
+      const updated = await StorageService.deleteNote(itemToDelete.id);
+      setNotes(updated);
+      setItemToDelete(null);
+    }
   };
 
   const formatDate = (timestamp: number) => {
@@ -109,9 +110,7 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
               }}
             >
               <View style={styles.cardHeader}>
-                <Text style={styles.noteTitle} numberOfLines={1}>
-                  {item.title}
-                </Text>
+                <Text style={styles.noteDate}>{formatDate(item.updatedAt || item.createdAt)}</Text>
                 <TouchableOpacity
                   onPress={() => handleDeleteNote(item.id, item.title)}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -120,16 +119,32 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
                 </TouchableOpacity>
               </View>
 
+              <Text style={styles.noteTitle} numberOfLines={1}>
+                {item.title}
+              </Text>
+
               {item.content ? (
                 <Text style={styles.noteSnippet} numberOfLines={3}>
                   {item.content}
                 </Text>
               ) : null}
-
-              <Text style={styles.noteDate}>{formatDate(item.updatedAt || item.createdAt)}</Text>
             </TouchableOpacity>
           )}
         />
+      )}
+
+      {/* Floating Action Button */}
+      {!loading && notes.length > 0 && (
+        <View style={styles.fabContainer}>
+          <AddButton
+            onPress={() => {
+              setEditingNote(null);
+              setModalVisible(true);
+            }}
+            size={70}
+            colorType="notes"
+          />
+        </View>
       )}
 
       <CreateNoteModal
@@ -141,6 +156,17 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
         }}
         onSave={handleSaveNote}
       />
+
+      <DiscardConfirmationModal
+        visible={!!itemToDelete}
+        title="Delete Note"
+        message={itemToDelete ? `Are you sure you want to delete note "${itemToDelete.title}"?` : ''}
+        icon={<TrashIcon size={28} color={colors.NOTIFICATION_RED} />}
+        keepEditingText="Cancel"
+        discardText="Delete"
+        onKeepEditing={() => setItemToDelete(null)}
+        onDiscard={confirmDelete}
+      />
     </View>
   );
 };
@@ -148,6 +174,12 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
 const styles = StyleSheet.create({
   loadingContainer: {
     flex: 1,
+  },
+  fabContainer: {
+    position: 'absolute',
+    bottom: 40,
+    alignSelf: 'center',
+    zIndex: 10,
   },
   listContent: {
     paddingHorizontal: METRICS.paddingHorizontal,
@@ -164,23 +196,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   noteTitle: {
     fontSize: 18,
     fontWeight: '700',
     color: colors.WHITE,
-    flex: 1,
-    marginRight: 10,
+    marginBottom: 8,
   },
   noteSnippet: {
     fontSize: 14,
     color: colors.TEXT_MUTED,
     lineHeight: 20,
-    marginBottom: 12,
   },
   noteDate: {
-    fontSize: 12,
+    fontSize: 14,
     color: colors.NOTES_GLOW,
     fontWeight: '600',
   },

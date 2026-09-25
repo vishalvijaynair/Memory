@@ -15,7 +15,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TaskIcon } from '../icons/TaskIcon';
 import { CloseIcon } from '../icons/CloseIcon';
-import { ListFormattingBar } from '../common/ListFormattingBar';
+import { TrashIcon } from '../icons/TrashIcon';
+import { FormTitleInput } from './common/FormInputs';
 import { DateTimeSelector } from '../common/DateTimePickerModal';
 import {
   DiscardConfirmationModal,
@@ -145,13 +146,11 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                   keyboardDismissMode="on-drag"
                 >
                   {/* Title Input */}
-                  <Text style={styles.inputLabel}>Task Title</Text>
-                  <TextInput
-                    style={styles.titleInput}
-                    placeholder="e.g., Buy groceries, pay electricity bill..."
-                    placeholderTextColor={colors.TEXT_MUTED}
+                  <FormTitleInput
+                    label="Task Title"
                     value={title}
                     onChangeText={setTitle}
+                    placeholder="e.g., Buy groceries, pay electricity bill..."
                     maxLength={100}
                   />
 
@@ -245,7 +244,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     <DiscardConfirmationModal
       visible={showDiscardConfirm}
       title="Discard Unsaved Task?"
-      message="You have unsaved changes. Are you sure you want to discard them?"
+      icon={<CloseIcon size={28} color={colors.NOTIFICATION_RED} />}
       onKeepEditing={handleCancelDiscard}
       onDiscard={handleConfirmDiscard}
     />
@@ -303,16 +302,6 @@ const styles = StyleSheet.create({
     color: colors.TEXT_MUTED,
     marginBottom: 6,
     marginTop: 10,
-  },
-  titleInput: {
-    backgroundColor: colors.MODAL_ROW_BG,
-    borderRadius: METRICS.radiusMd,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    color: colors.WHITE,
-    fontSize: 16,
-    fontWeight: '600',
-    includeFontPadding: false,
   },
   repeatBtnRow: {
     flexDirection: 'row',

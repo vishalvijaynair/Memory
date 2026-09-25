@@ -14,7 +14,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EventIcon } from '../icons/EventIcon';
 import { CloseIcon } from '../icons/CloseIcon';
-import { ListFormattingBar } from '../common/ListFormattingBar';
+import { TrashIcon } from '../icons/TrashIcon';
+import { FormTitleInput, FormDescriptionInput } from './common/FormInputs';
 import { DateTimeSelector } from '../common/DateTimePickerModal';
 import {
   DiscardConfirmationModal,
@@ -141,13 +142,11 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                   keyboardDismissMode="on-drag"
                 >
                   {/* Title Input */}
-                  <Text style={styles.inputLabel}>Event Title</Text>
-                  <TextInput
-                    style={styles.titleInput}
-                    placeholder="e.g., Team Sync, Dinner, Flight..."
-                    placeholderTextColor={colors.TEXT_MUTED}
+                  <FormTitleInput
+                    label="Event Title"
                     value={title}
                     onChangeText={setTitle}
+                    placeholder="e.g., Team Sync, Dinner, Flight..."
                     maxLength={100}
                   />
 
@@ -163,30 +162,20 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                   />
 
                   {/* Location Input */}
-                  <Text style={styles.inputLabel}>Location / Link (Optional)</Text>
-                  <TextInput
-                    style={styles.titleInput}
-                    placeholder="e.g., Downtown Bistro or Zoom link..."
-                    placeholderTextColor={colors.TEXT_MUTED}
+                  <FormTitleInput
+                    label="Location / Link (Optional)"
                     value={location}
                     onChangeText={setLocation}
+                    placeholder="e.g., Downtown Bistro or Zoom link..."
                   />
 
                   {/* Notes & Agenda with List Formatting */}
-                  <Text style={styles.inputLabel}>Agenda & Notes (Optional)</Text>
-                  <ListFormattingBar
-                    text={notes}
-                    onChangeText={setNotes}
-                    accentColor={colors.EVENTS_GLOW}
-                  />
-                  <TextInput
-                    style={styles.descInput}
-                    placeholder="Add agenda items, reminders, or details..."
-                    placeholderTextColor={colors.TEXT_MUTED}
+                  <FormDescriptionInput
+                    label="Agenda & Notes (Optional)"
                     value={notes}
                     onChangeText={setNotes}
-                    multiline
-                    textAlignVertical="top"
+                    placeholder="Add agenda items, reminders, or details..."
+                    accentColor={colors.EVENTS_GLOW}
                   />
                 </ScrollView>
 
@@ -224,7 +213,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
     <DiscardConfirmationModal
       visible={showDiscardConfirm}
       title="Discard Unsaved Event?"
-      message="You have unsaved changes. Are you sure you want to discard them?"
+      icon={<CloseIcon size={28} color={colors.NOTIFICATION_RED} />}
       onKeepEditing={handleCancelDiscard}
       onDiscard={handleConfirmDiscard}
     />
@@ -275,34 +264,6 @@ const styles = StyleSheet.create({
   },
   formScrollContent: {
     paddingBottom: 16,
-  },
-  inputLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.TEXT_MUTED,
-    marginBottom: 6,
-    marginTop: 10,
-  },
-  titleInput: {
-    backgroundColor: colors.MODAL_ROW_BG,
-    borderRadius: METRICS.radiusMd,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    color: colors.WHITE,
-    fontSize: 16,
-    fontWeight: '600',
-    includeFontPadding: false,
-  },
-  descInput: {
-    backgroundColor: colors.MODAL_ROW_BG,
-    borderRadius: METRICS.radiusMd,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    color: colors.WHITE,
-    fontSize: 15,
-    minHeight: 90,
-    maxHeight: 180,
-    includeFontPadding: false,
   },
   actionRow: {
     flexDirection: 'row',

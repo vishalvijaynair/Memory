@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { BackIcon } from './icons/BackIcon';
+import { PlusIcon } from './icons/PlusIcon';
 import colors from '../constants/colors';
 import { commonStyles, METRICS } from '../constants/styles';
 
@@ -14,12 +15,14 @@ interface ScreenHeaderProps {
   icon?: React.ReactNode;
   accentColor?: string;
   onBack: () => void;
+  onAdd?: () => void;
 }
 
 export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
   title,
   icon,
   onBack,
+  onAdd,
 }) => {
   return (
     <View style={styles.container}>
@@ -38,7 +41,19 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
         <Text style={styles.titleText}>{title}</Text>
       </View>
 
-      <View style={styles.placeholderBtn} />
+      {onAdd ? (
+        <TouchableOpacity
+          style={styles.actionBtn}
+          onPress={onAdd}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Add item"
+        >
+          <PlusIcon size={22} color={colors.WHITE} />
+        </TouchableOpacity>
+      ) : (
+        <View style={styles.placeholderBtn} />
+      )}
     </View>
   );
 };

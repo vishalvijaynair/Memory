@@ -14,7 +14,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NoteIcon } from '../icons/NoteIcon';
 import { CloseIcon } from '../icons/CloseIcon';
-import { ListFormattingBar } from '../common/ListFormattingBar';
+import { TrashIcon } from '../icons/TrashIcon';
+import { FormTitleInput, FormDescriptionInput } from './common/FormInputs';
 import {
   DiscardConfirmationModal,
   useDiscardConfirmation,
@@ -125,32 +126,22 @@ export const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
                   keyboardDismissMode="on-drag"
                 >
                   {/* Title Input */}
-                  <Text style={styles.inputLabel}>Title / Idea</Text>
-                  <TextInput
-                    style={styles.titleInput}
-                    placeholder="e.g., Book notes, app ideas, insights..."
-                    placeholderTextColor={colors.TEXT_MUTED}
+                  <FormTitleInput
+                    label="Title / Idea"
                     value={title}
                     onChangeText={setTitle}
+                    placeholder="e.g., Book notes, app ideas, insights..."
                     maxLength={100}
                     returnKeyType="next"
                   />
 
                   {/* Content Input & Formatting Bar */}
-                  <Text style={styles.inputLabel}>Details & Thoughts</Text>
-                  <ListFormattingBar
-                    text={content}
-                    onChangeText={setContent}
-                    accentColor={colors.NOTES_GLOW}
-                  />
-                  <TextInput
-                    style={styles.contentInput}
-                    placeholder="Write down your thoughts, ideas, or discussion points..."
-                    placeholderTextColor={colors.TEXT_MUTED}
+                  <FormDescriptionInput
+                    label="Details & Thoughts"
                     value={content}
                     onChangeText={setContent}
-                    multiline
-                    textAlignVertical="top"
+                    placeholder="Write down your thoughts, ideas, or discussion points..."
+                    accentColor={colors.NOTES_GLOW}
                   />
                 </ScrollView>
 
@@ -188,7 +179,7 @@ export const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
     <DiscardConfirmationModal
       visible={showDiscardConfirm}
       title="Discard Unsaved Note?"
-      message="You have unsaved changes. Are you sure you want to discard them?"
+      icon={<CloseIcon size={28} color={colors.NOTIFICATION_RED} />}
       onKeepEditing={handleCancelDiscard}
       onDiscard={handleConfirmDiscard}
     />
@@ -239,34 +230,6 @@ const styles = StyleSheet.create({
   },
   formScrollContent: {
     paddingBottom: 16,
-  },
-  inputLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.TEXT_MUTED,
-    marginBottom: 6,
-    marginTop: 10,
-  },
-  titleInput: {
-    backgroundColor: colors.MODAL_ROW_BG,
-    borderRadius: METRICS.radiusMd,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    color: colors.WHITE,
-    fontSize: 16,
-    fontWeight: '600',
-    includeFontPadding: false,
-  },
-  contentInput: {
-    backgroundColor: colors.MODAL_ROW_BG,
-    borderRadius: METRICS.radiusMd,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    color: colors.WHITE,
-    fontSize: 15,
-    minHeight: 120,
-    maxHeight: 220,
-    includeFontPadding: false,
   },
   actionRow: {
     flexDirection: 'row',

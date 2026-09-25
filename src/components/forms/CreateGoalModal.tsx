@@ -14,7 +14,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GoalIcon } from '../icons/GoalIcon';
 import { CloseIcon } from '../icons/CloseIcon';
-import { ListFormattingBar } from '../common/ListFormattingBar';
+import { TrashIcon } from '../icons/TrashIcon';
+import { FormTitleInput, FormDescriptionInput } from './common/FormInputs';
 import { DateTimeSelector } from '../common/DateTimePickerModal';
 import {
   DiscardConfirmationModal,
@@ -131,13 +132,11 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
                   keyboardDismissMode="on-drag"
                 >
                   {/* Title Input */}
-                  <Text style={styles.inputLabel}>Goal Title</Text>
-                  <TextInput
-                    style={styles.titleInput}
-                    placeholder="e.g., Learn a new language, Going to Gym..."
-                    placeholderTextColor={colors.TEXT_MUTED}
+                  <FormTitleInput
+                    label="Goal Title"
                     value={title}
                     onChangeText={setTitle}
+                    placeholder="e.g., Learn a new language, Going to Gym..."
                     maxLength={100}
                   />
 
@@ -152,20 +151,12 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
                   />
 
                   {/* Description / Motivation Input with List Formatting */}
-                  <Text style={styles.inputLabel}>Vision & Motivation (Optional)</Text>
-                  <ListFormattingBar
-                    text={description}
-                    onChangeText={setDescription}
-                    accentColor={colors.GOALS_GLOW}
-                  />
-                  <TextInput
-                    style={styles.descInput}
-                    placeholder="Why does this goal matter to you? Key success factors..."
-                    placeholderTextColor={colors.TEXT_MUTED}
+                  <FormDescriptionInput
+                    label="Vision & Motivation (Optional)"
                     value={description}
                     onChangeText={setDescription}
-                    multiline
-                    textAlignVertical="top"
+                    placeholder="Why does this goal matter to you? Key success factors..."
+                    accentColor={colors.GOALS_GLOW}
                   />
                 </ScrollView>
 
@@ -203,7 +194,7 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
     <DiscardConfirmationModal
       visible={showDiscardConfirm}
       title="Discard Unsaved Goal?"
-      message="You have unsaved changes. Are you sure you want to discard them?"
+      icon={<CloseIcon size={28} color={colors.NOTIFICATION_RED} />}
       onKeepEditing={handleCancelDiscard}
       onDiscard={handleConfirmDiscard}
     />
