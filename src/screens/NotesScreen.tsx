@@ -110,24 +110,25 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
               }}
             >
               <View style={styles.cardHeader}>
-                <Text style={styles.noteDate}>{formatDate(item.updatedAt || item.createdAt)}</Text>
+                <Text style={styles.noteTitle} numberOfLines={1}>
+                  {item.title}
+                </Text>
                 <TouchableOpacity
                   onPress={() => handleDeleteNote(item.id, item.title)}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  style={styles.deleteBtn}
                 >
                   <TrashIcon size={18} color={colors.TEXT_MUTED} />
                 </TouchableOpacity>
               </View>
 
-              <Text style={styles.noteTitle} numberOfLines={1}>
-                {item.title}
-              </Text>
-
               {item.content ? (
-                <Text style={styles.noteSnippet} numberOfLines={3}>
+                <Text style={styles.noteSnippet} numberOfLines={2}>
                   {item.content}
                 </Text>
               ) : null}
+
+              <Text style={styles.noteDate}>{formatDate(item.updatedAt || item.createdAt)}</Text>
             </TouchableOpacity>
           )}
         />
@@ -195,22 +196,28 @@ const styles = StyleSheet.create({
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
+    alignItems: 'flex-start',
+    marginBottom: 6,
   },
   noteTitle: {
-    fontSize: 18,
+    flex: 1,
+    fontSize: 17,
     fontWeight: '700',
     color: colors.WHITE,
-    marginBottom: 8,
+    marginRight: 10,
+    lineHeight: 22,
+  },
+  deleteBtn: {
+    padding: 2,
   },
   noteSnippet: {
     fontSize: 14,
     color: colors.TEXT_MUTED,
     lineHeight: 20,
+    marginBottom: 10,
   },
   noteDate: {
-    fontSize: 14,
+    fontSize: 13,
     color: colors.NOTES_GLOW,
     fontWeight: '600',
   },
