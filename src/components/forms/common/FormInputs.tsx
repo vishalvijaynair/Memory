@@ -52,6 +52,36 @@ export const FormDescriptionInput: React.FC<FormDescriptionInputProps> = ({
   placeholder,
   accentColor,
 }) => {
+  const handleTextChange = (newText: string) => {
+    // Only handle auto-numbering if typing at the end of the input
+    if (newText.length > value.length && newText.endsWith('\n')) {
+      const lines = newText.split('\n');
+      if (lines.length >= 2) {
+        const prevLine = lines[lines.length - 2];
+        const match = prevLine.match(/^(\s*)(\d+)\.\s+(.*)/);
+
+        if (match) {
+          const indent = match[1];
+          const number = parseInt(match[2], 10);
+          const content = match[3];
+
+          if (content.trim() === '') {
+            // Hit enter on an empty numbered line: remove the number to exit list
+            const withoutEmpty = lines.slice(0, lines.length - 2).join('\n');
+            onChangeText(withoutEmpty + (withoutEmpty ? '\n' : '') + '\n');
+            return;
+          } else {
+            // Auto-insert next number
+            const nextNum = number + 1;
+            onChangeText(newText + indent + nextNum + '. ');
+            return;
+          }
+        }
+      }
+    }
+    onChangeText(newText);
+  };
+
   return (
     <View>
       <Text style={styles.inputLabel}>{label}</Text>
@@ -65,7 +95,7 @@ export const FormDescriptionInput: React.FC<FormDescriptionInputProps> = ({
         placeholder={placeholder}
         placeholderTextColor={colors.TEXT_MUTED}
         value={value}
-        onChangeText={onChangeText}
+        onChangeText={handleTextChange}
         multiline
         textAlignVertical="top"
       />

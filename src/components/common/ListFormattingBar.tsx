@@ -46,7 +46,7 @@ export const ListFormattingBar: React.FC<ListFormattingBarProps> = ({
         onPress={insertNumbered}
         activeOpacity={0.7}
       >
-        <Text style={[styles.btnText, { color: accentColor }]}>1. Add Numbered List</Text>
+        <Text style={[styles.btnText, { color: accentColor }]}>Add Numbered List</Text>
       </TouchableOpacity>
     </View>
   );
