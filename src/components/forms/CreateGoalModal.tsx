@@ -205,6 +205,7 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
 const styles = StyleSheet.create({
   keyboardContainer: {
     flex: 1,
+    backgroundColor: colors.BACKGROUND_DARK,
   },
   backdrop: {
     flex: 1,

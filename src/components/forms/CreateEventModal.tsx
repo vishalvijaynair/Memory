@@ -224,6 +224,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
 const styles = StyleSheet.create({
   keyboardContainer: {
     flex: 1,
+    backgroundColor: colors.BACKGROUND_DARK,
   },
   backdrop: {
     flex: 1,

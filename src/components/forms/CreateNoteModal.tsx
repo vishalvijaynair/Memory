@@ -190,6 +190,7 @@ export const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
 const styles = StyleSheet.create({
   keyboardContainer: {
     flex: 1,
+    backgroundColor: colors.BACKGROUND_DARK,
   },
   backdrop: {
     flex: 1,
