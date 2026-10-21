@@ -7,7 +7,10 @@ import {
   TouchableOpacity,
   ScrollView,
   Animated,
+  AppState,
+  Alert,
 } from 'react-native';
+import { AuthorizationStatus } from '@notifee/react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CloseIcon } from './icons/CloseIcon';
 import { BellIcon } from './icons/BellIcon';
@@ -46,6 +49,14 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
     if (visible) {
       loadReminders();
       checkSystemPermission();
+
+      const sub = AppState.addEventListener('change', (nextState) => {
+        if (nextState === 'active') {
+          checkSystemPermission();
+        }
+      });
+
+      return () => sub.remove();
     }
   }, [visible]);
 
@@ -55,8 +66,42 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
   };
 
   const handleRequestPermission = async () => {
-    const granted = await NotificationService.requestPermissions();
-    setHasSystemPermission(granted);
+    try {
+      const status = await NotificationService.getAuthorizationStatus();
+      if (status === AuthorizationStatus.DENIED) {
+        Alert.alert(
+          'Notifications are Blocked',
+          'Notifications are currently disabled in your system settings. Please enable them to receive alerts for your tasks and events.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Open Settings',
+              onPress: () => NotificationService.openSettings(),
+            },
+          ]
+        );
+        return;
+      }
+
+      const granted = await NotificationService.requestPermissions();
+      setHasSystemPermission(granted);
+
+      if (!granted) {
+        Alert.alert(
+          'Enable Notifications',
+          'To receive alerts for your reminders, please allow notifications in system settings.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Open Settings',
+              onPress: () => NotificationService.openSettings(),
+            },
+          ]
+        );
+      }
+    } catch {
+      await NotificationService.openSettings();
+    }
   };
 
   const loadReminders = async () => {
@@ -243,7 +288,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
               </Text>
               <Text style={styles.emptySubtitle}>
                 {activeFilter === 'all'
-                  ? 'Reminders from tasks, scheduled events, and goals will appear here.'
+                  ? 'Reminders from tasks and scheduled events will appear here.'
                   : 'No items match this filter category.'}
               </Text>
             </View>

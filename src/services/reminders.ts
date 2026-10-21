@@ -15,10 +15,9 @@ const SORT_ORDER: Record<ReminderCategory, number> = { overdue: 0, today: 1, upc
 
 export const RemindersService = {
   async getReminders(): Promise<ReminderItem[]> {
-    const [tasks, events, goals] = await Promise.all([
+    const [tasks, events] = await Promise.all([
       StorageService.getTasks(),
       StorageService.getEvents(),
-      StorageService.getGoals(),
     ]);
 
     const items: ReminderItem[] = [];
@@ -48,19 +47,6 @@ export const RemindersService = {
         dateStr: event.date,
         timeStr: event.time,
         category: getCategory(event.date, event.time),
-      });
-    }
-
-    for (const goal of goals) {
-      if (!goal.targetDate) continue;
-      items.push({
-        id: `goal-${goal.id}`,
-        sourceId: goal.id,
-        type: 'goal',
-        title: goal.title,
-        subtitle: `Target: ${formatDateLabel(goal.targetDate)}`,
-        dateStr: goal.targetDate,
-        category: getCategory(goal.targetDate),
       });
     }
 

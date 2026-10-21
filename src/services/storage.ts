@@ -8,6 +8,7 @@ const STORAGE_KEYS = {
   EVENTS: '@memory_events',
   GOALS: '@memory_goals',
   SETTINGS: '@memory_settings',
+  LAST_NOTIF_PROMPT: '@memory_last_notif_prompt',
 };
 
 // In-memory cache for instant zero-lag access
@@ -75,6 +76,7 @@ export const StorageService = {
       AsyncStorage.removeItem(STORAGE_KEYS.EVENTS),
       AsyncStorage.removeItem(STORAGE_KEYS.GOALS),
       AsyncStorage.removeItem(STORAGE_KEYS.SETTINGS),
+      AsyncStorage.removeItem(STORAGE_KEYS.LAST_NOTIF_PROMPT),
     ]);
   },
 
@@ -388,6 +390,24 @@ export const StorageService = {
     } catch (e) {
       console.error('Failed to delete goal', e);
       return goalsCache || [];
+    }
+  },
+
+  // NOTIFICATION PERMISSION PROMPT TIMING
+  async getLastNotificationPromptTime(): Promise<number | null> {
+    try {
+      const val = await AsyncStorage.getItem(STORAGE_KEYS.LAST_NOTIF_PROMPT);
+      return val ? parseInt(val, 10) : null;
+    } catch {
+      return null;
+    }
+  },
+
+  async setLastNotificationPromptTime(timestamp: number): Promise<void> {
+    try {
+      await AsyncStorage.setItem(STORAGE_KEYS.LAST_NOTIF_PROMPT, timestamp.toString());
+    } catch {
+      /* ignore */
     }
   },
 };

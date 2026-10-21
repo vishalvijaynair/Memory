@@ -19,7 +19,6 @@ export const AppInitializer: React.FC<Props> = ({ children }) => {
       const settings = StorageService.getSettingsSync();
       NotificationService.ensureChannel(settings.notificationSound);
     });
-    NotificationService.requestPermissions();
   }, []);
 
   return children as React.ReactElement;

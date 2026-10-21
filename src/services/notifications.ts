@@ -14,7 +14,7 @@ import notifee, {
   AuthorizationStatus,
   AndroidCategory,
 } from '@notifee/react-native';
-import { Platform } from 'react-native';
+import { Platform, Linking } from 'react-native';
 import { TaskItem, EventItem } from '../types';
 import { toTimestamp } from '../utils/dateTime';
 import { StorageService } from './storage';
@@ -72,12 +72,37 @@ export const NotificationService = {
     }
   },
 
+  async getAuthorizationStatus(): Promise<AuthorizationStatus> {
+    try {
+      const settings = await notifee.getNotificationSettings();
+      return settings.authorizationStatus;
+    } catch {
+      return AuthorizationStatus.DENIED;
+    }
+  },
+
   async requestPermissions(): Promise<boolean> {
     try {
       const settings = await notifee.requestPermission();
       return settings.authorizationStatus >= AuthorizationStatus.AUTHORIZED;
     } catch {
       return false;
+    }
+  },
+
+  async openSettings(): Promise<void> {
+    try {
+      if (Platform.OS === 'android') {
+        await notifee.openNotificationSettings();
+      } else {
+        await Linking.openSettings();
+      }
+    } catch {
+      try {
+        await Linking.openSettings();
+      } catch {
+        /* ignore */
+      }
     }
   },
 
