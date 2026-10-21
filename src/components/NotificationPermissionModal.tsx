@@ -8,7 +8,7 @@ import {
   TouchableWithoutFeedback,
   AppState,
   Alert,
-  Dimensions,
+  ScrollView,
 } from 'react-native';
 import { AuthorizationStatus } from '@notifee/react-native';
 import { BellIcon } from './icons/BellIcon';
@@ -17,9 +17,6 @@ import { EventIcon } from './icons/EventIcon';
 import { CloseIcon } from './icons/CloseIcon';
 import { NotificationService } from '../services/notifications';
 import colors from '../constants/colors';
-
-const { width } = Dimensions.get('window');
-const CARD_WIDTH = Math.min(width - 40, 360);
 
 interface NotificationPermissionModalProps {
   visible: boolean;
@@ -110,77 +107,82 @@ export const NotificationPermissionModal: React.FC<NotificationPermissionModalPr
                 <CloseIcon size={16} color={colors.TEXT_MUTED} />
               </TouchableOpacity>
 
-              {/* Glowing Bell Hero */}
-              <View style={styles.heroOuterCircle}>
-                <View style={styles.heroInnerCircle}>
-                  <BellIcon size={26} color={colors.TASKS_GLOW} />
-                  <View style={styles.bellBadgeDot} />
-                </View>
-              </View>
-
-              {/* Header Title & Subtitle */}
-              <Text style={styles.title}>Never Miss What Matters</Text>
-              <Text style={styles.subtitle}>
-                Get timely reminders and alarms so you stay ahead of your schedule, even when the app is closed.
-              </Text>
-
-              {/* Benefits List */}
-              <View style={styles.benefitsContainer}>
-                {/* Benefit 1: Tasks */}
-                <View style={styles.benefitRow}>
-                  <View style={[styles.benefitIconBox, { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
-                    <TaskIcon size={16} />
-                  </View>
-                  <View style={styles.benefitTextBox}>
-                    <Text style={styles.benefitTitle}>Task Reminders</Text>
-                    <Text style={styles.benefitDesc}>Get notified the moment your tasks are due</Text>
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.scrollContent}
+              >
+                {/* Glowing Bell Hero */}
+                <View style={styles.heroOuterCircle}>
+                  <View style={styles.heroInnerCircle}>
+                    <BellIcon size={26} color={colors.TASKS_GLOW} />
+                    <View style={styles.bellBadgeDot} />
                   </View>
                 </View>
 
-                {/* Benefit 2: Events */}
-                <View style={styles.benefitRow}>
-                  <View style={[styles.benefitIconBox, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
-                    <EventIcon size={16} day={new Date().getDate()} />
+                {/* Header Title & Subtitle */}
+                <Text style={styles.title}>Never Miss What Matters</Text>
+                <Text style={styles.subtitle}>
+                  Get timely reminders and alarms so you stay ahead of your schedule, even when the app is closed.
+                </Text>
+
+                {/* Benefits List */}
+                <View style={styles.benefitsContainer}>
+                  {/* Benefit 1: Tasks */}
+                  <View style={styles.benefitRow}>
+                    <View style={[styles.benefitIconBox, { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
+                      <TaskIcon size={16} />
+                    </View>
+                    <View style={styles.benefitTextBox}>
+                      <Text style={styles.benefitTitle}>Task Reminders</Text>
+                      <Text style={styles.benefitDesc}>Get notified the moment your tasks are due</Text>
+                    </View>
                   </View>
-                  <View style={styles.benefitTextBox}>
-                    <Text style={styles.benefitTitle}>Scheduled Events</Text>
-                    <Text style={styles.benefitDesc}>Timely heads-up for meetings & appointments</Text>
+
+                  {/* Benefit 2: Events */}
+                  <View style={styles.benefitRow}>
+                    <View style={[styles.benefitIconBox, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
+                      <EventIcon size={16} day={new Date().getDate()} />
+                    </View>
+                    <View style={styles.benefitTextBox}>
+                      <Text style={styles.benefitTitle}>Scheduled Events</Text>
+                      <Text style={styles.benefitDesc}>Timely heads-up for meetings & appointments</Text>
+                    </View>
+                  </View>
+
+                  {/* Benefit 3: Alarms */}
+                  <View style={styles.benefitRow}>
+                    <View style={[styles.benefitIconBox, { backgroundColor: 'rgba(245, 158, 11, 0.15)' }]}>
+                      <BellIcon size={16} color={colors.NOTES_GLOW} />
+                    </View>
+                    <View style={styles.benefitTextBox}>
+                      <Text style={styles.benefitTitle}>Sound & Vibration Alarms</Text>
+                      <Text style={styles.benefitDesc}>Reliable alerts that wake you into action</Text>
+                    </View>
                   </View>
                 </View>
 
-                {/* Benefit 3: Alarms */}
-                <View style={styles.benefitRow}>
-                  <View style={[styles.benefitIconBox, { backgroundColor: 'rgba(245, 158, 11, 0.15)' }]}>
-                    <BellIcon size={16} color={colors.NOTES_GLOW} />
-                  </View>
-                  <View style={styles.benefitTextBox}>
-                    <Text style={styles.benefitTitle}>Sound & Vibration Alarms</Text>
-                    <Text style={styles.benefitDesc}>Reliable alerts that wake you into action</Text>
-                  </View>
+                {/* Action Buttons */}
+                <View style={styles.buttonContainer}>
+                  <TouchableOpacity
+                    style={[styles.enableBtn, requesting && styles.btnDisabled]}
+                    onPress={handleEnablePress}
+                    disabled={requesting}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.enableBtnText}>
+                      {requesting ? 'Checking...' : 'Enable Notifications'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.laterBtn}
+                    onPress={onClose}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.laterBtnText}>Maybe Later</Text>
+                  </TouchableOpacity>
                 </View>
-              </View>
-
-              {/* Action Buttons */}
-              <View style={styles.buttonContainer}>
-                <TouchableOpacity
-                  style={[styles.enableBtn, requesting && styles.btnDisabled]}
-                  onPress={handleEnablePress}
-                  disabled={requesting}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.enableBtnText}>
-                    {requesting ? 'Checking...' : 'Enable Notifications'}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.laterBtn}
-                  onPress={onClose}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.laterBtnText}>Maybe Later</Text>
-                </TouchableOpacity>
-              </View>
+              </ScrollView>
             </View>
           </TouchableWithoutFeedback>
         </View>
@@ -195,16 +197,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.75)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    padding: 16,
   },
   card: {
-    width: CARD_WIDTH,
+    width: '100%',
+    maxWidth: 360,
+    maxHeight: '85%',
     backgroundColor: '#16171E',
     borderRadius: 24,
-    paddingTop: 28,
-    paddingBottom: 22,
-    paddingHorizontal: 22,
-    alignItems: 'center',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.1)',
     shadowColor: '#000',
@@ -213,11 +213,18 @@ const styles = StyleSheet.create({
     shadowRadius: 24,
     elevation: 12,
     position: 'relative',
+    overflow: 'hidden',
+  },
+  scrollContent: {
+    paddingTop: 28,
+    paddingBottom: 22,
+    paddingHorizontal: 20,
+    alignItems: 'center',
   },
   closeBtn: {
     position: 'absolute',
-    top: 16,
-    right: 16,
+    top: 14,
+    right: 14,
     padding: 6,
     zIndex: 10,
   },

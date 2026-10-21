@@ -135,7 +135,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </View>
 
             {/* Navigation Filter Tabs */}
-            <View style={styles.tabBar}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.tabBarWrapper}
+              contentContainerStyle={styles.tabBar}
+            >
               <TouchableOpacity
                 style={[styles.tabButton, activeTab === 'about' && styles.tabButtonActive]}
                 onPress={() => setActiveTab('about')}
@@ -171,13 +176,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   Sound
                 </Text>
               </TouchableOpacity>
-            </View>
+            </ScrollView>
 
             {/* Tab Contents */}
             {activeTab === 'sound' && settings && (
               <View style={styles.sectionCard}>
                 <View style={[styles.settingRow, { marginBottom: 16 }]}>
-                  <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>Mute Notifications</Text>
+                  <Text style={[styles.sectionHeading, { marginBottom: 0, flex: 1, flexShrink: 1 }]}>
+                    Mute Notifications
+                  </Text>
                   <Switch
                     value={!!(settings.muteUntil && settings.muteUntil > Date.now())}
                     onValueChange={(val) => {
@@ -344,26 +351,30 @@ const styles = StyleSheet.create({
     backgroundColor: colors.BACKGROUND_DARK,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    maxHeight: '90%',
+    maxHeight: '92%',
     minHeight: '75%',
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingBottom: 16,
+    paddingHorizontal: 18,
+    paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: colors.BORDER_MODAL,
   },
   headerTitleContainer: {
     flexDirection: 'row',
     alignItems: 'center',
+    flex: 1,
+    flexShrink: 1,
+    marginRight: 10,
   },
   headerTitle: {
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '700',
     color: colors.WHITE,
+    flexShrink: 1,
   },
   closeButton: {
     width: 36,
@@ -372,39 +383,43 @@ const styles = StyleSheet.create({
     backgroundColor: colors.BELL_BG,
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
   scrollContainer: {
     flex: 1,
   },
   scrollContent: {
-    padding: 20,
-    gap: 16,
+    padding: 16,
+    gap: 14,
   },
   heroCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.CARD_CONTAINER_BG,
     borderRadius: METRICS.radiusMd,
-    padding: 16,
-    gap: 14,
+    padding: 14,
+    gap: 12,
     borderWidth: 1,
     borderColor: colors.BORDER_ROW,
   },
   heroLogo: {
-    width: 54,
-    height: 54,
+    width: 48,
+    height: 48,
+    flexShrink: 0,
   },
   heroTextContainer: {
     flex: 1,
+    flexShrink: 1,
     gap: 4,
   },
   appNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
   },
   heroTitle: {
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: '800',
     color: colors.WHITE,
   },
@@ -415,6 +430,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     borderColor: colors.FAB_GLOW + '50',
+    flexShrink: 0,
   },
   versionBadgeText: {
     fontSize: 11,
@@ -424,13 +440,16 @@ const styles = StyleSheet.create({
   heroTagline: {
     fontSize: 13,
     color: colors.TEXT_MUTED,
+    lineHeight: 18,
   },
   statusGrid: {
     flexDirection: 'row',
-    gap: 12,
+    flexWrap: 'wrap',
+    gap: 10,
   },
   statusCard: {
     flex: 1,
+    minWidth: 130,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.CARD_CONTAINER_BG,
@@ -446,12 +465,14 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
   offlineIcon: {
     fontSize: 16,
   },
   statusTextBox: {
     flex: 1,
+    flexShrink: 1,
   },
   statusLabel: {
     fontSize: 11,
@@ -463,6 +484,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.WHITE,
     marginTop: 2,
+    flexShrink: 1,
+  },
+  tabBarWrapper: {
+    flexGrow: 0,
+    marginBottom: 2,
   },
   tabBar: {
     flexDirection: 'row',
@@ -471,11 +497,15 @@ const styles = StyleSheet.create({
     padding: 4,
     borderWidth: 1,
     borderColor: colors.BORDER_ROW,
+    minWidth: '100%',
   },
   tabButton: {
     flex: 1,
+    minWidth: 70,
     paddingVertical: 10,
+    paddingHorizontal: 12,
     alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: 10,
   },
   tabButtonActive: {
@@ -485,6 +515,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: colors.TEXT_MUTED,
+    textAlign: 'center',
   },
   tabButtonTextActive: {
     color: colors.WHITE,
@@ -493,9 +524,10 @@ const styles = StyleSheet.create({
   sectionCard: {
     backgroundColor: colors.CARD_CONTAINER_BG,
     borderRadius: METRICS.radiusMd,
-    padding: 18,
+    padding: 16,
     borderWidth: 1,
     borderColor: colors.BORDER_ROW,
+    overflow: 'hidden',
   },
   sectionHeading: {
     fontSize: 16,
@@ -507,6 +539,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
   },
   divider: {
     height: 1,
@@ -529,6 +562,7 @@ const styles = StyleSheet.create({
     borderColor: colors.TEXT_MUTED,
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
   radioCircleActive: {
     borderColor: colors.FAB_GLOW,
@@ -542,6 +576,8 @@ const styles = StyleSheet.create({
   radioLabel: {
     fontSize: 14,
     color: colors.WHITE,
+    flex: 1,
+    flexShrink: 1,
   },
   paragraph: {
     fontSize: 14,
@@ -561,6 +597,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: colors.TASKS_GLOW,
     marginTop: 7,
+    flexShrink: 0,
   },
   bulletText: {
     flex: 1,
@@ -575,25 +612,35 @@ const styles = StyleSheet.create({
     backgroundColor: colors.MODAL_ROW_BG,
     padding: 12,
     borderRadius: 10,
-    gap: 4,
+    gap: 6,
     borderWidth: 1,
     borderColor: colors.BORDER_MODAL,
+    overflow: 'hidden',
   },
   packageHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   packageName: {
     fontSize: 14,
     fontWeight: '700',
     color: colors.WHITE,
+    flex: 1,
+    flexShrink: 1,
+    minWidth: 140,
   },
   packageVersionTag: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
     backgroundColor: colors.BELL_BG,
+    borderWidth: 1,
+    borderColor: colors.BORDER_ROW,
+    alignSelf: 'flex-start',
+    flexShrink: 0,
   },
   packageVersionText: {
     fontSize: 11,
@@ -603,7 +650,7 @@ const styles = StyleSheet.create({
   packageDesc: {
     fontSize: 12,
     color: colors.TEXT_MUTED,
-    lineHeight: 16,
+    lineHeight: 17,
   },
   footer: {
     alignItems: 'center',
@@ -614,6 +661,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
     color: colors.TEXT_MUTED,
+    textAlign: 'center',
   },
   developerHighlight: {
     fontWeight: '700',
@@ -623,5 +671,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '500',
     color: colors.TEXT_MUTED,
+    textAlign: 'center',
   },
 });

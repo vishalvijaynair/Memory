@@ -166,7 +166,14 @@ export const MemoryCard: React.FC<MemoryCardProps> = ({
         {/* Card Content (Icon + Title) */}
         <View style={styles.contentContainer}>
           <View style={styles.iconWrapper}>{icon}</View>
-          <Text style={typography.cardTitle}>{title}</Text>
+          <Text
+            style={typography.cardTitle}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+          >
+            {title}
+          </Text>
         </View>
       </Pressable>
     </Animated.View>

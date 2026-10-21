@@ -43,7 +43,14 @@ export const Header: React.FC<HeaderProps> = ({
           accessibilityRole="image"
           accessibilityLabel="Memory App Logo"
         />
-        <Text style={typography.headerTitle}>Memory</Text>
+        <Text
+          style={typography.headerTitle}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+        >
+          Memory
+        </Text>
       </View>
 
       <View style={styles.actionsContainer}>
@@ -86,15 +93,20 @@ const styles = StyleSheet.create({
   brandContainer: {
     flexDirection: 'row',
     alignItems: 'center',
+    flex: 1,
+    flexShrink: 1,
+    marginRight: 12,
     gap: 12,
   },
   logoImage: {
-    width: 48,
-    height: 48,
+    width: 44,
+    height: 44,
+    flexShrink: 0,
   },
   actionsContainer: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
     gap: 10,
   },
   headerButton: {

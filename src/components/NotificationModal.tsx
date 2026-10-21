@@ -232,7 +232,12 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
         )}
 
         {/* Filter Pills */}
-        <View style={styles.filterRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filterRowWrapper}
+          contentContainerStyle={styles.filterRow}
+        >
           {(
             [
               { key: 'all', label: 'All', count: reminders.length },
@@ -264,7 +269,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
               </TouchableOpacity>
             );
           })}
-        </View>
+        </ScrollView>
 
         {/* List of Reminders */}
         <ScrollView
@@ -362,6 +367,9 @@ const styles = StyleSheet.create({
   headerTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flex: 1,
+    flexShrink: 1,
+    marginRight: 8,
     gap: 10,
   },
   bellIconBox: {
@@ -371,18 +379,21 @@ const styles = StyleSheet.create({
     backgroundColor: colors.BELL_BG,
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
   headerTitle: {
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: '800',
     color: colors.WHITE,
     letterSpacing: -0.3,
+    flexShrink: 1,
   },
   badge: {
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 10,
     backgroundColor: colors.NOTIFICATION_RED,
+    flexShrink: 0,
   },
   badgeText: {
     fontSize: 12,
@@ -396,9 +407,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.BELL_BG,
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
   permissionBanner: {
-    marginHorizontal: 20,
+    marginHorizontal: 16,
     marginBottom: 14,
     padding: 14,
     backgroundColor: colors.MODAL_ROW_BG,
@@ -409,9 +421,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.TASKS_BORDER_GLOW,
     gap: 12,
+    flexWrap: 'wrap',
   },
   permissionTextContainer: {
     flex: 1,
+    minWidth: 160,
     gap: 2,
   },
   permissionTitle: {
@@ -429,15 +443,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
+    flexShrink: 0,
   },
   enableBtnText: {
     fontSize: 13,
     fontWeight: '700',
     color: colors.WHITE,
   },
+  filterRowWrapper: {
+    flexGrow: 0,
+  },
   filterRow: {
     flexDirection: 'row',
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingBottom: 12,
     gap: 8,
   },
@@ -463,7 +481,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: METRICS.paddingHorizontal,
+    paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 24,
     gap: 10,
@@ -483,6 +501,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
   typeIconBox: {
     width: 34,
@@ -490,27 +509,34 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
   itemDetails: {
     flex: 1,
+    flexShrink: 1,
     gap: 4,
   },
   itemTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    gap: 6,
   },
   itemTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: colors.WHITE,
     flex: 1,
-    marginRight: 8,
+    flexShrink: 1,
+    minWidth: 120,
   },
   categoryPill: {
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 6,
+    alignSelf: 'flex-start',
+    flexShrink: 0,
   },
   categoryPillText: {
     fontSize: 11,
