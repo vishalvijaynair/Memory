@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { BellIcon } from './icons/BellIcon';
 import { SettingsIcon } from './icons/SettingsIcon';
+import { SearchIcon } from './icons/SearchIcon';
 import colors from '../constants/colors';
 import { typography, commonStyles } from '../constants/styles';
 
@@ -17,12 +18,14 @@ const AppLogo = require('../assets/images/app_logo.png');
 interface HeaderProps {
   onPressNotifications?: () => void;
   onPressSettings?: () => void;
+  onPressSearch?: () => void;
   hasUnreadNotifications?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   onPressNotifications,
   onPressSettings,
+  onPressSearch,
   hasUnreadNotifications = true,
 }) => {
   const handlePressNotifications = () => {
@@ -54,6 +57,18 @@ export const Header: React.FC<HeaderProps> = ({
       </View>
 
       <View style={styles.actionsContainer}>
+        {onPressSearch && (
+          <TouchableOpacity
+            style={styles.headerButton}
+            onPress={onPressSearch}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Search memories"
+          >
+            <SearchIcon size={21} color={colors.WHITE} />
+          </TouchableOpacity>
+        )}
+
         {onPressSettings && (
           <TouchableOpacity
             style={styles.headerButton}

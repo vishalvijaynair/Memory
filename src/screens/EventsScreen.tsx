@@ -14,9 +14,11 @@ import { DiscardConfirmationModal } from '../components/common/DiscardConfirmati
 import { AddButton } from '../components/AddButton';
 import { EventIcon } from '../components/icons/EventIcon';
 import { TrashIcon } from '../components/icons/TrashIcon';
+import { SearchBar } from '../components/common/SearchBar';
 import { CreateEventModal } from '../components/forms/CreateEventModal';
 import { StorageService } from '../services/storage';
 import { EventItem } from '../types';
+import { toTimestamp, toMidnightTs } from '../utils/dateTime';
 import colors from '../constants/colors';
 import { commonStyles, METRICS } from '../constants/styles';
 
@@ -24,6 +26,8 @@ interface EventsScreenProps {
   onBack: () => void;
   openCreateDirectly?: boolean;
 }
+
+type EventFilter = 'all' | 'upcoming' | 'past';
 
 export const EventsScreen: React.FC<EventsScreenProps> = ({
   onBack,
@@ -35,6 +39,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
   const [editingEvent, setEditingEvent] = useState<EventItem | null>(null);
   const [itemToDelete, setItemToDelete] = useState<{ id: string, title: string } | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filter, setFilter] = useState<EventFilter>('all');
 
   useEffect(() => {
     loadEvents();
@@ -64,6 +70,32 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     }
   };
 
+  const filteredEvents = events.filter((item) => {
+    // Filter tab logic
+    if (filter !== 'all') {
+      const now = Date.now();
+      const itemTs = toTimestamp(item.date, item.time) ?? toMidnightTs(item.date);
+      if (itemTs !== null) {
+        if (filter === 'upcoming' && itemTs < now) return false;
+        if (filter === 'past' && itemTs >= now) return false;
+      }
+    }
+
+    // Search query matching
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      const matchTitle = item.title?.toLowerCase().includes(q);
+      const matchLocation = item.location?.toLowerCase().includes(q);
+      const matchNotes = item.notes?.toLowerCase().includes(q);
+      const matchDate = item.date?.toLowerCase().includes(q);
+      if (!matchTitle && !matchLocation && !matchNotes && !matchDate) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+
   return (
     <View style={[commonStyles.screenContainer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <ScreenHeader
@@ -71,6 +103,46 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         accentColor={colors.EVENTS_GLOW}
         onBack={onBack}
       />
+
+      {/* Search Bar */}
+      {events.length > 0 && (
+        <View style={styles.searchContainer}>
+          <SearchBar
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search events..."
+          />
+        </View>
+      )}
+
+      {/* Filter Tabs */}
+      {events.length > 0 && (
+        <View style={styles.filterRow}>
+          {(['all', 'upcoming', 'past'] as const).map((tab) => (
+            <TouchableOpacity
+              key={tab}
+              style={[
+                styles.filterTab,
+                filter === tab && {
+                  backgroundColor: colors.EVENTS_GLOW + '25',
+                  borderColor: colors.EVENTS_GLOW,
+                },
+              ]}
+              onPress={() => setFilter(tab)}
+              activeOpacity={0.7}
+            >
+              <Text
+                style={[
+                  styles.filterTabText,
+                  filter === tab && { color: colors.EVENTS_GLOW, fontWeight: '700' },
+                ]}
+              >
+                {tab.charAt(0).toUpperCase() + tab.slice(1)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
 
       {loading ? (
         <View style={styles.loadingContainer} />
@@ -86,9 +158,17 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
             setModalVisible(true);
           }}
         />
+      ) : filteredEvents.length === 0 ? (
+        <View style={styles.noResultsContainer}>
+          <Text style={styles.noResultsText}>
+            {searchQuery.trim()
+              ? `No events matching "${searchQuery}"`
+              : `No ${filter} events found`}
+          </Text>
+        </View>
       ) : (
         <FlatList
-          data={events}
+          data={filteredEvents}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
@@ -138,7 +218,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       )}
 
       {/* Floating Action Button */}
-      {!loading && events.length > 0 && (
+      {!loading && filteredEvents.length > 0 && (
         <View style={styles.fabContainer}>
           <AddButton
             onPress={() => {
@@ -185,9 +265,32 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     zIndex: 10,
   },
+  searchContainer: {
+    paddingHorizontal: METRICS.paddingHorizontal,
+    marginBottom: 8,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    paddingHorizontal: METRICS.paddingHorizontal,
+    gap: 8,
+    marginBottom: 14,
+  },
+  filterTab: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: METRICS.radiusSm,
+    backgroundColor: colors.CANCEL_BUTTON_BG,
+    borderWidth: 1,
+    borderColor: colors.TRANSPARENT,
+  },
+  filterTabText: {
+    fontSize: 13,
+    color: colors.TEXT_MUTED,
+    fontWeight: '600',
+  },
   listContent: {
     paddingHorizontal: METRICS.paddingHorizontal,
-    paddingTop: 8,
+    paddingTop: 4,
     paddingBottom: 24,
     gap: 12,
   },
@@ -245,5 +348,17 @@ const styles = StyleSheet.create({
   },
   deleteBtn: {
     padding: 4,
+  },
+  noResultsContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    marginTop: 40,
+  },
+  noResultsText: {
+    color: colors.TEXT_MUTED,
+    fontSize: 15,
+    textAlign: 'center',
   },
 });

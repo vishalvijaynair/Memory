@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { EmptyState } from '../components/EmptyState';
 import { DiscardConfirmationModal } from '../components/common/DiscardConfirmationModal';
+import { SearchBar } from '../components/common/SearchBar';
 import { AddButton } from '../components/AddButton';
 import { NoteIcon } from '../components/icons/NoteIcon';
 import { TrashIcon } from '../components/icons/TrashIcon';
@@ -32,6 +33,7 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
   const insets = useSafeAreaInsets();
   const [notes, setNotes] = useState<NoteItem[]>(() => StorageService.getNotesSync() || []);
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getNotesSync());
+  const [searchQuery, setSearchQuery] = useState('');
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
   const [editingNote, setEditingNote] = useState<NoteItem | null>(null);
   const [itemToDelete, setItemToDelete] = useState<{id: string, title: string} | null>(null);
@@ -45,6 +47,15 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
     setNotes(list);
     setLoading(false);
   };
+
+  const filteredNotes = notes.filter((n) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      n.title.toLowerCase().includes(q) ||
+      (n.content && n.content.toLowerCase().includes(q))
+    );
+  });
 
   const handleSaveNote = async (noteData: Partial<NoteItem>) => {
     const updated = await StorageService.saveNote(noteData as NoteItem);
@@ -80,6 +91,16 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
         onBack={onBack}
       />
 
+      {notes.length > 0 && (
+        <View style={styles.searchContainer}>
+          <SearchBar
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search notes..."
+          />
+        </View>
+      )}
+
       {loading ? (
         <View style={styles.loadingContainer} />
       ) : notes.length === 0 ? (
@@ -94,9 +115,13 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
             setModalVisible(true);
           }}
         />
+      ) : filteredNotes.length === 0 ? (
+        <View style={styles.noResultsContainer}>
+          <Text style={styles.noResultsText}>No notes matching "{searchQuery}"</Text>
+        </View>
       ) : (
         <FlatList
-          data={notes}
+          data={filteredNotes}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
@@ -220,5 +245,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.NOTES_GLOW,
     fontWeight: '600',
+  },
+  searchContainer: {
+    paddingHorizontal: METRICS.paddingHorizontal,
+    marginBottom: 8,
+  },
+  noResultsContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    marginTop: 40,
+  },
+  noResultsText: {
+    color: colors.TEXT_MUTED,
+    fontSize: 15,
+    textAlign: 'center',
   },
 });

@@ -14,6 +14,7 @@ import { DiscardConfirmationModal } from '../components/common/DiscardConfirmati
 import { AddButton } from '../components/AddButton';
 import { GoalIcon } from '../components/icons/GoalIcon';
 import { TrashIcon } from '../components/icons/TrashIcon';
+import { SearchBar } from '../components/common/SearchBar';
 import { CreateGoalModal } from '../components/forms/CreateGoalModal';
 import { StorageService } from '../services/storage';
 import { GoalItem } from '../types';
@@ -25,6 +26,14 @@ interface GoalsScreenProps {
   openCreateDirectly?: boolean;
 }
 
+type GoalFilter = 'all' | 'target' | 'ongoing';
+
+const GOAL_FILTER_TABS: { key: GoalFilter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'target', label: 'Target Date' },
+  { key: 'ongoing', label: 'Ongoing' },
+];
+
 export const GoalsScreen: React.FC<GoalsScreenProps> = ({
   onBack,
   openCreateDirectly = false,
@@ -35,6 +44,8 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
   const [editingGoal, setEditingGoal] = useState<GoalItem | null>(null);
   const [itemToDelete, setItemToDelete] = useState<{ id: string, title: string } | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filter, setFilter] = useState<GoalFilter>('all');
 
   useEffect(() => {
     loadGoals();
@@ -52,7 +63,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
     setEditingGoal(null);
   };
 
-
   const handleDeleteGoal = (id: string, title: string) => {
     setItemToDelete({ id, title });
   };
@@ -65,6 +75,25 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
     }
   };
 
+  const filteredGoals = goals.filter((item) => {
+    // Filter tab logic
+    if (filter === 'target' && !item.targetDate) return false;
+    if (filter === 'ongoing' && item.targetDate) return false;
+
+    // Search query matching
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      const matchTitle = item.title?.toLowerCase().includes(q);
+      const matchDesc = item.description?.toLowerCase().includes(q);
+      const matchTarget = item.targetDate?.toLowerCase().includes(q);
+      if (!matchTitle && !matchDesc && !matchTarget) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+
   return (
     <View style={[commonStyles.screenContainer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <ScreenHeader
@@ -72,6 +101,46 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
         accentColor={colors.GOALS_GLOW}
         onBack={onBack}
       />
+
+      {/* Search Bar */}
+      {goals.length > 0 && (
+        <View style={styles.searchContainer}>
+          <SearchBar
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search goals..."
+          />
+        </View>
+      )}
+
+      {/* Filter Tabs */}
+      {goals.length > 0 && (
+        <View style={styles.filterRow}>
+          {GOAL_FILTER_TABS.map((tab) => (
+            <TouchableOpacity
+              key={tab.key}
+              style={[
+                styles.filterTab,
+                filter === tab.key && {
+                  backgroundColor: colors.GOALS_GLOW + '25',
+                  borderColor: colors.GOALS_GLOW,
+                },
+              ]}
+              onPress={() => setFilter(tab.key)}
+              activeOpacity={0.7}
+            >
+              <Text
+                style={[
+                  styles.filterTabText,
+                  filter === tab.key && { color: colors.GOALS_GLOW, fontWeight: '700' },
+                ]}
+              >
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
 
       {loading ? (
         <View style={styles.loadingContainer} />
@@ -87,9 +156,17 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
             setModalVisible(true);
           }}
         />
+      ) : filteredGoals.length === 0 ? (
+        <View style={styles.noResultsContainer}>
+          <Text style={styles.noResultsText}>
+            {searchQuery.trim()
+              ? `No goals matching "${searchQuery}"`
+              : `No ${filter === 'target' ? 'targeted' : filter === 'ongoing' ? 'ongoing' : ''} goals found`}
+          </Text>
+        </View>
       ) : (
         <FlatList
-          data={goals}
+          data={filteredGoals}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
@@ -106,6 +183,11 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                   }}
                 >
                   <Text style={styles.goalTitle}>{item.title}</Text>
+                  {item.description ? (
+                    <Text style={styles.goalDescription} numberOfLines={2}>
+                      {item.description}
+                    </Text>
+                  ) : null}
                   {item.targetDate ? (
                     <Text style={styles.targetDateText}>🎯 Target: {item.targetDate}</Text>
                   ) : null}
@@ -118,15 +200,13 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                   <TrashIcon size={18} color={colors.TEXT_MUTED} />
                 </TouchableOpacity>
               </View>
-
-
             </View>
           )}
         />
       )}
 
       {/* Floating Action Button */}
-      {!loading && goals.length > 0 && (
+      {!loading && filteredGoals.length > 0 && (
         <View style={styles.fabContainer}>
           <AddButton
             onPress={() => {
@@ -173,9 +253,32 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     zIndex: 10,
   },
+  searchContainer: {
+    paddingHorizontal: METRICS.paddingHorizontal,
+    marginBottom: 8,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    paddingHorizontal: METRICS.paddingHorizontal,
+    gap: 8,
+    marginBottom: 14,
+  },
+  filterTab: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: METRICS.radiusSm,
+    backgroundColor: colors.CANCEL_BUTTON_BG,
+    borderWidth: 1,
+    borderColor: colors.TRANSPARENT,
+  },
+  filterTabText: {
+    fontSize: 13,
+    color: colors.TEXT_MUTED,
+    fontWeight: '600',
+  },
   listContent: {
     paddingHorizontal: METRICS.paddingHorizontal,
-    paddingTop: 8,
+    paddingTop: 4,
     paddingBottom: 24,
     gap: 14,
   },
@@ -188,7 +291,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 14,
   },
   titleWrapper: {
     flex: 1,
@@ -200,9 +302,27 @@ const styles = StyleSheet.create({
     color: colors.WHITE,
     marginBottom: 4,
   },
+  goalDescription: {
+    fontSize: 14,
+    color: colors.TEXT_MUTED,
+    lineHeight: 20,
+    marginBottom: 8,
+  },
   targetDateText: {
     fontSize: 13,
     color: colors.GOALS_GLOW,
     fontWeight: '600',
+  },
+  noResultsContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    marginTop: 40,
+  },
+  noResultsText: {
+    color: colors.TEXT_MUTED,
+    fontSize: 15,
+    textAlign: 'center',
   },
 });

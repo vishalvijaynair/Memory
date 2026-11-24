@@ -23,6 +23,7 @@ import { SCREENS, ScreenType } from '../constants/screens';
 import { NotificationModal } from '../components/NotificationModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { NotificationPermissionModal } from '../components/NotificationPermissionModal';
+import { SearchModal } from '../components/SearchModal';
 import { RemindersService } from '../services/reminders';
 import { NotificationService } from '../services/notifications';
 
@@ -39,6 +40,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
   const [notificationModalVisible, setNotificationModalVisible] = useState(false);
   const [settingsModalVisible, setSettingsModalVisible] = useState(false);
   const [permissionPromptVisible, setPermissionPromptVisible] = useState(false);
+  const [searchModalVisible, setSearchModalVisible] = useState(false);
   const [hasUnreadAlerts, setHasUnreadAlerts] = useState(false);
 
   const refreshAlertStatus = async () => {
@@ -124,6 +126,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
       {/* Top Header */}
       <Header
         hasUnreadNotifications={hasUnreadAlerts}
+        onPressSearch={() => setSearchModalVisible(true)}
         onPressNotifications={handleNotificationPress}
         onPressSettings={() => setSettingsModalVisible(true)}
       />
@@ -175,6 +178,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
       <View style={styles.fabContainer}>
         <AddButton onPress={() => setModalVisible(true)} size={76} />
       </View>
+
+      {/* Global Universal Search Modal */}
+      <SearchModal
+        visible={searchModalVisible}
+        onClose={() => setSearchModalVisible(false)}
+        onNavigateToScreen={onNavigate}
+      />
 
       {/* Quick Add Modal */}
       <AddModal

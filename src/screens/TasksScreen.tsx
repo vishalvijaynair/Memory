@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { EmptyState } from '../components/EmptyState';
 import { DiscardConfirmationModal } from '../components/common/DiscardConfirmationModal';
+import { SearchBar } from '../components/common/SearchBar';
 import { AddButton } from '../components/AddButton';
 import { TaskIcon } from '../components/icons/TaskIcon';
 import { TrashIcon } from '../components/icons/TrashIcon';
@@ -33,6 +34,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   const insets = useSafeAreaInsets();
   const [tasks, setTasks] = useState<TaskItem[]>(() => StorageService.getTasksSync() || []);
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getTasksSync());
+  const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'pending' | 'completed'>('all');
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
@@ -72,8 +74,16 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   };
 
   const filteredTasks = tasks.filter((t) => {
-    if (filter === 'pending') return !t.completed;
-    if (filter === 'completed') return t.completed;
+    if (filter === 'pending' && t.completed) return false;
+    if (filter === 'completed' && !t.completed) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      const match =
+        t.title.toLowerCase().includes(q) ||
+        (t.description && t.description.toLowerCase().includes(q)) ||
+        (t.dueDate && t.dueDate.toLowerCase().includes(q));
+      if (!match) return false;
+    }
     return true;
   });
 
@@ -85,36 +95,48 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
         onBack={onBack}
       />
 
+      {tasks.length > 0 && (
+        <View style={styles.searchContainer}>
+          <SearchBar
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search tasks..."
+          />
+        </View>
+      )}
+
       {/* Filter Tabs */}
-      <View style={styles.filterRow}>
-        {(['all', 'pending', 'completed'] as const).map((tab) => (
-          <TouchableOpacity
-            key={tab}
-            style={[
-              styles.filterTab,
-              filter === tab && { backgroundColor: colors.TASKS_GLOW + '25', borderColor: colors.TASKS_GLOW },
-            ]}
-            onPress={() => setFilter(tab)}
-            activeOpacity={0.7}
-          >
-            <Text
+      {tasks.length > 0 && (
+        <View style={styles.filterRow}>
+          {(['all', 'pending', 'completed'] as const).map((tab) => (
+            <TouchableOpacity
+              key={tab}
               style={[
-                styles.filterTabText,
-                filter === tab && { color: colors.TASKS_GLOW, fontWeight: '700' },
+                styles.filterTab,
+                filter === tab && { backgroundColor: colors.TASKS_GLOW + '25', borderColor: colors.TASKS_GLOW },
               ]}
+              onPress={() => setFilter(tab)}
+              activeOpacity={0.7}
             >
-              {tab.charAt(0).toUpperCase() + tab.slice(1)}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+              <Text
+                style={[
+                  styles.filterTabText,
+                  filter === tab && { color: colors.TASKS_GLOW, fontWeight: '700' },
+                ]}
+              >
+                {tab.charAt(0).toUpperCase() + tab.slice(1)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
 
       {loading ? (
         <View style={styles.loadingContainer} />
-      ) : filteredTasks.length === 0 ? (
+      ) : tasks.length === 0 ? (
         <EmptyState
           icon={<TaskIcon size={72} />}
-          title={filter === 'completed' ? 'No completed tasks' : 'No tasks yet'}
+          title="No tasks yet"
           description="Organize your daily priorities, focus tasks, and action items."
           buttonLabel="Add a Task"
           accentColor={colors.TASKS_GLOW}
@@ -123,6 +145,14 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
             setModalVisible(true);
           }}
         />
+      ) : filteredTasks.length === 0 ? (
+        <View style={styles.noResultsContainer}>
+          <Text style={styles.noResultsText}>
+            {searchQuery.trim()
+              ? `No tasks matching "${searchQuery}"`
+              : `No ${filter} tasks found`}
+          </Text>
+        </View>
       ) : (
         <FlatList
           data={filteredTasks}
@@ -295,5 +325,21 @@ const styles = StyleSheet.create({
   },
   deleteBtn: {
     padding: 4,
+  },
+  searchContainer: {
+    paddingHorizontal: METRICS.paddingHorizontal,
+    marginBottom: 8,
+  },
+  noResultsContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    marginTop: 40,
+  },
+  noResultsText: {
+    color: colors.TEXT_MUTED,
+    fontSize: 15,
+    textAlign: 'center',
   },
 });
