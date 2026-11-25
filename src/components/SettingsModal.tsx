@@ -15,6 +15,7 @@ import { BellIcon } from './icons/BellIcon';
 import colors from '../constants/colors';
 import { METRICS } from '../constants/styles';
 import { APP_CONFIG } from '../config/appConfig';
+import { useSpaces } from '../context/SpacesContext';
 import { StorageService } from '../services/storage';
 import { AppSettings } from '../types';
 
@@ -30,6 +31,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
 }) => {
   const insets = useSafeAreaInsets();
+  const { vaultSettings, openPinSetup, openPinChange, removePin } = useSpaces();
   const [activeTab, setActiveTab] = useState<'about' | 'privacy' | 'packages' | 'sound'>('about');
   const [settings, setSettings] = useState<AppSettings | null>(null);
 
@@ -289,18 +291,73 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
 
             {activeTab === 'privacy' && (
-              <View style={styles.sectionCard}>
-                <Text style={styles.sectionHeading}>{APP_CONFIG.privacyPolicy.title}</Text>
-                <Text style={[styles.paragraph, { marginBottom: 16 }]}>
-                  {APP_CONFIG.privacyPolicy.summary}
-                </Text>
-                {APP_CONFIG.privacyPolicy.points.map((pt, idx) => (
-                  <View key={idx} style={styles.bulletRow}>
-                    <View style={styles.bulletDot} />
-                    <Text style={styles.bulletText}>{pt}</Text>
+              <>
+                <View style={[styles.sectionCard, { marginBottom: 16 }]}>
+                  <Text style={styles.sectionHeading}>Personal Space Vault</Text>
+                  <Text style={[styles.paragraph, { marginBottom: 12 }]}>
+                    Lock your private notes, tasks, events, and personal goals with a 4-digit passcode.
+                  </Text>
+                  <View style={styles.vaultStatusRow}>
+                    <Text style={styles.vaultStatusLabel}>Security:</Text>
+                    <Text
+                      style={[
+                        styles.vaultStatusValue,
+                        { color: vaultSettings.isPinSet ? '#4ADE80' : colors.TEXT_MUTED },
+                      ]}
+                    >
+                      {vaultSettings.isPinSet ? '🔒 Passcode Protected' : '🔓 No Passcode Set'}
+                    </Text>
                   </View>
-                ))}
-              </View>
+                  <View style={styles.vaultBtnRow}>
+                    {vaultSettings.isPinSet ? (
+                      <>
+                        <TouchableOpacity
+                          style={[styles.vaultBtn, { backgroundColor: colors.CANCEL_BUTTON_BG }]}
+                          onPress={() => {
+                            onClose();
+                            openPinChange();
+                          }}
+                        >
+                          <Text style={styles.vaultBtnText}>Change PIN</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.vaultBtn, { backgroundColor: 'rgba(239, 68, 68, 0.2)' }]}
+                          onPress={async () => {
+                            await removePin();
+                          }}
+                        >
+                          <Text style={[styles.vaultBtnText, { color: '#EF4444' }]}>Remove PIN</Text>
+                        </TouchableOpacity>
+                      </>
+                    ) : (
+                      <TouchableOpacity
+                        style={[styles.vaultBtn, { backgroundColor: '#4ADE80' }]}
+                        onPress={() => {
+                          onClose();
+                          openPinSetup();
+                        }}
+                      >
+                        <Text style={[styles.vaultBtnText, { color: colors.BACKGROUND_DARK }]}>
+                          Set 4-Digit Passcode
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+
+                <View style={styles.sectionCard}>
+                  <Text style={styles.sectionHeading}>{APP_CONFIG.privacyPolicy.title}</Text>
+                  <Text style={[styles.paragraph, { marginBottom: 16 }]}>
+                    {APP_CONFIG.privacyPolicy.summary}
+                  </Text>
+                  {APP_CONFIG.privacyPolicy.points.map((pt, idx) => (
+                    <View key={idx} style={styles.bulletRow}>
+                      <View style={styles.bulletDot} />
+                      <Text style={styles.bulletText}>{pt}</Text>
+                    </View>
+                  ))}
+                </View>
+              </>
             )}
 
             {activeTab === 'packages' && (
@@ -584,6 +641,37 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: colors.TEXT_MUTED,
     marginBottom: 12,
+  },
+  vaultStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
+  },
+  vaultStatusLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.TEXT_MUTED,
+  },
+  vaultStatusValue: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  vaultBtnRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 8,
+  },
+  vaultBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  vaultBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.WHITE,
   },
   bulletRow: {
     flexDirection: 'row',

@@ -16,6 +16,7 @@ import { AddButton } from '../components/AddButton';
 import { NoteIcon } from '../components/icons/NoteIcon';
 import { TrashIcon } from '../components/icons/TrashIcon';
 import { CreateNoteModal } from '../components/forms/CreateNoteModal';
+import { useSpaces } from '../context/SpacesContext';
 import { StorageService } from '../services/storage';
 import { NoteItem } from '../types';
 import colors from '../constants/colors';
@@ -31,6 +32,7 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
+  const { activeSpace, activeSpaceId } = useSpaces();
   const [notes, setNotes] = useState<NoteItem[]>(() => StorageService.getNotesSync() || []);
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getNotesSync());
   const [searchQuery, setSearchQuery] = useState('');
@@ -48,7 +50,9 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
     setLoading(false);
   };
 
-  const filteredNotes = notes.filter((n) => {
+  const spaceNotes = notes.filter((n) => (n.spaceId || 'personal') === activeSpaceId);
+
+  const filteredNotes = spaceNotes.filter((n) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -58,7 +62,14 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
   });
 
   const handleSaveNote = async (noteData: Partial<NoteItem>) => {
-    const updated = await StorageService.saveNote(noteData as NoteItem);
+    const toSave: NoteItem = {
+      ...(noteData as NoteItem),
+      spaceId: noteData.spaceId || activeSpaceId,
+      createdBy:
+        noteData.createdBy ||
+        (activeSpace.type === 'shared' ? { id: 'user_local', name: 'You' } : undefined),
+    };
+    const updated = await StorageService.saveNote(toSave);
     setNotes(updated);
     setEditingNote(null);
   };
@@ -91,25 +102,51 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
         onBack={onBack}
       />
 
-      {notes.length > 0 && (
+      {activeSpace.type === 'shared' && (
+        <View
+          style={[
+            styles.spaceBanner,
+            {
+              backgroundColor: (activeSpace.color || colors.NOTES_GLOW) + '15',
+              borderColor: (activeSpace.color || colors.NOTES_GLOW) + '40',
+            },
+          ]}
+        >
+          <Text style={styles.spaceBannerEmoji}>{activeSpace.icon}</Text>
+          <Text
+            style={[
+              styles.spaceBannerText,
+              { color: activeSpace.color || colors.NOTES_GLOW },
+            ]}
+          >
+            {activeSpace.name} (Shared Circle)
+          </Text>
+        </View>
+      )}
+
+      {spaceNotes.length > 0 && (
         <View style={styles.searchContainer}>
           <SearchBar
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search notes..."
+            placeholder={`Search ${activeSpace.name} notes...`}
           />
         </View>
       )}
 
       {loading ? (
         <View style={styles.loadingContainer} />
-      ) : notes.length === 0 ? (
+      ) : spaceNotes.length === 0 ? (
         <EmptyState
           icon={<NoteIcon size={72} />}
-          title="No notes yet"
-          description="Capture your brainstorms, brilliant ideas, insights, and reflections."
+          title={activeSpace.type === 'shared' ? `No notes in ${activeSpace.name}` : 'No notes yet'}
+          description={
+            activeSpace.type === 'shared'
+              ? `Capture collaborative notes, recipes, or thoughts shared with ${activeSpace.name}.`
+              : 'Capture your brainstorms, brilliant ideas, insights, and reflections.'
+          }
           buttonLabel="Create a Note"
-          accentColor={colors.NOTES_GLOW}
+          accentColor={activeSpace.color || colors.NOTES_GLOW}
           onAction={() => {
             setEditingNote(null);
             setModalVisible(true);
@@ -153,14 +190,21 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
                 </Text>
               ) : null}
 
-              <Text style={styles.noteDate}>{formatDate(item.updatedAt || item.createdAt)}</Text>
+              <View style={styles.cardFooter}>
+                <Text style={styles.noteDate}>{formatDate(item.updatedAt || item.createdAt)}</Text>
+                {item.createdBy && (
+                  <View style={styles.authorBadge}>
+                    <Text style={styles.authorBadgeText}>👤 {item.createdBy.name}</Text>
+                  </View>
+                )}
+              </View>
             </TouchableOpacity>
           )}
         />
       )}
 
       {/* Floating Action Button */}
-      {!loading && notes.length > 0 && (
+      {!loading && spaceNotes.length > 0 && (
         <View style={styles.fabContainer}>
           <AddButton
             onPress={() => {
@@ -245,6 +289,40 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.NOTES_GLOW,
     fontWeight: '600',
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  authorBadge: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  authorBadgeText: {
+    fontSize: 11,
+    color: colors.TEXT_MUTED,
+    fontWeight: '600',
+  },
+  spaceBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginHorizontal: METRICS.paddingHorizontal,
+    marginBottom: 10,
+    gap: 8,
+  },
+  spaceBannerEmoji: {
+    fontSize: 16,
+  },
+  spaceBannerText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   searchContainer: {
     paddingHorizontal: METRICS.paddingHorizontal,

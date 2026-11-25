@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
   View,
+  Text,
+  TouchableOpacity,
   StyleSheet,
   useWindowDimensions,
   Alert,
@@ -15,7 +17,6 @@ import { TaskIcon } from '../components/icons/TaskIcon';
 import { EventIcon } from '../components/icons/EventIcon';
 import { GoalIcon } from '../components/icons/GoalIcon';
 import { StorageService } from '../services/storage';
-import { TaskItem } from '../types';
 import colors from '../constants/colors';
 import { commonStyles, METRICS } from '../constants/styles';
 import { SCREENS, ScreenType } from '../constants/screens';
@@ -24,6 +25,9 @@ import { NotificationModal } from '../components/NotificationModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { NotificationPermissionModal } from '../components/NotificationPermissionModal';
 import { SearchModal } from '../components/SearchModal';
+import { SpaceSwitcherModal } from '../components/spaces/SpaceSwitcherModal';
+import { PinLockModal } from '../components/vault/PinLockModal';
+import { useSpaces } from '../context/SpacesContext';
 import { RemindersService } from '../services/reminders';
 import { NotificationService } from '../services/notifications';
 
@@ -41,7 +45,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
   const [settingsModalVisible, setSettingsModalVisible] = useState(false);
   const [permissionPromptVisible, setPermissionPromptVisible] = useState(false);
   const [searchModalVisible, setSearchModalVisible] = useState(false);
+  const [spaceSwitcherVisible, setSpaceSwitcherVisible] = useState(false);
   const [hasUnreadAlerts, setHasUnreadAlerts] = useState(false);
+
+  const {
+    activeSpace,
+    activeSpaceId,
+    isVaultUnlocked,
+    vaultSettings,
+    isPinModalVisible,
+    pinModalMode,
+    pinModalTitle,
+    pinModalSubtitle,
+    openPinUnlock,
+    closePinModal,
+    handleUnlockSuccess,
+  } = useSpaces();
+
+  const isPersonalLocked =
+    activeSpaceId === 'personal' && vaultSettings.isPinSet && !isVaultUnlocked;
 
   const refreshAlertStatus = async () => {
     const hasAlerts = await RemindersService.hasPendingAlerts();
@@ -85,7 +107,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
   const todayDate = new Date().getDate();
 
   const handleCardPress = (type: CardType) => {
+    if (isPersonalLocked) {
+      openPinUnlock('Personal Vault', 'Enter passcode to access personal memories');
+      return;
+    }
     onNavigate(type);
+  };
+
+  const handleAddButtonPress = () => {
+    if (isPersonalLocked) {
+      openPinUnlock('Personal Vault', 'Enter passcode to add memories');
+      return;
+    }
+    setModalVisible(true);
   };
 
   const handleSelectCreateType = (type: 'note' | 'task' | 'event' | 'goal') => {
@@ -123,15 +157,40 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
         },
       ]}
     >
-      {/* Top Header */}
+      {/* Top Header with subtle Space Switcher Pill */}
       <Header
+        activeSpace={activeSpace}
+        isPersonalLocked={isPersonalLocked}
         hasUnreadNotifications={hasUnreadAlerts}
+        onPressSpaceSwitcher={() => setSpaceSwitcherVisible(true)}
         onPressSearch={() => setSearchModalVisible(true)}
         onPressNotifications={handleNotificationPress}
         onPressSettings={() => setSettingsModalVisible(true)}
       />
 
-      {/* 2x2 Cards Grid */}
+      {/* When Personal Vault is locked, show a subtle banner */}
+      {isPersonalLocked && (
+        <TouchableOpacity
+          style={styles.lockedVaultBanner}
+          activeOpacity={0.8}
+          onPress={() => openPinUnlock('Personal Vault', 'Enter passcode to unlock')}
+        >
+          <View style={styles.lockedVaultIconCircle}>
+            <Text style={styles.lockedVaultEmoji}>🔒</Text>
+          </View>
+          <View style={styles.lockedVaultTextCol}>
+            <Text style={styles.lockedVaultTitle}>Personal Vault is Locked</Text>
+            <Text style={styles.lockedVaultDesc}>
+              Tap to enter passcode and unlock private memories
+            </Text>
+          </View>
+          <View style={styles.unlockPill}>
+            <Text style={styles.unlockPillText}>Unlock</Text>
+          </View>
+        </TouchableOpacity>
+      )}
+
+      {/* 2x2 Cards Grid - Clean & Spacious */}
       <View style={[styles.gridContainer, { paddingHorizontal: horizontalPadding }]}>
         {/* Row 1: Notes & Tasks */}
         <View style={[styles.row, { gap }]}>
@@ -176,7 +235,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
 
       {/* Bottom Centered Floating Action Button (+) */}
       <View style={styles.fabContainer}>
-        <AddButton onPress={() => setModalVisible(true)} size={76} />
+        <AddButton onPress={handleAddButtonPress} size={76} />
       </View>
 
       {/* Global Universal Search Modal */}
@@ -184,6 +243,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
         visible={searchModalVisible}
         onClose={() => setSearchModalVisible(false)}
         onNavigateToScreen={onNavigate}
+      />
+
+      {/* Space Switcher Sheet (Personal Vault settings & Shared Circles) */}
+      <SpaceSwitcherModal
+        visible={spaceSwitcherVisible}
+        onClose={() => setSpaceSwitcherVisible(false)}
+      />
+
+      {/* Pin Lock Modal */}
+      <PinLockModal
+        visible={isPinModalVisible}
+        mode={pinModalMode}
+        title={pinModalTitle}
+        subtitle={pinModalSubtitle}
+        onClose={closePinModal}
+        onSuccess={handleUnlockSuccess}
       />
 
       {/* Quick Add Modal */}
@@ -237,5 +312,53 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingBottom: 16,
     paddingTop: 8,
+  },
+  lockedVaultBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.35)',
+    borderRadius: 14,
+    marginHorizontal: METRICS.paddingHorizontal,
+    padding: 12,
+    marginBottom: 4,
+  },
+  lockedVaultIconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  lockedVaultEmoji: {
+    fontSize: 18,
+  },
+  lockedVaultTextCol: {
+    flex: 1,
+    marginRight: 8,
+  },
+  lockedVaultTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#EF4444',
+  },
+  lockedVaultDesc: {
+    fontSize: 12,
+    color: colors.TEXT_MUTED,
+    marginTop: 2,
+  },
+  unlockPill: {
+    backgroundColor: '#EF4444',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  unlockPillText: {
+    color: colors.WHITE,
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

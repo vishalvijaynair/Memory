@@ -20,6 +20,7 @@ import {
   DiscardConfirmationModal,
   useDiscardConfirmation,
 } from '../common/DiscardConfirmationModal';
+import { useSpaces } from '../../context/SpacesContext';
 import colors from '../../constants/colors';
 import { METRICS } from '../../constants/styles';
 import { NoteItem } from '../../types';
@@ -38,6 +39,7 @@ export const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
   initialData,
 }) => {
   const insets = useSafeAreaInsets();
+  const { activeSpace } = useSpaces();
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
 
@@ -104,9 +106,29 @@ export const CreateNoteModal: React.FC<CreateNoteModalProps> = ({
                 <View style={styles.headerRow}>
                   <View style={styles.titleWithIcon}>
                     <NoteIcon size={28} />
-                    <Text style={styles.sheetTitle}>
-                      {initialData ? 'Edit Note' : 'New Note'}
-                    </Text>
+                    <View>
+                      <Text style={styles.sheetTitle}>
+                        {initialData ? 'Edit Note' : 'New Note'}
+                      </Text>
+                      <View
+                        style={[
+                          styles.spaceTagPill,
+                          {
+                            backgroundColor: (activeSpace.color || colors.NOTES_GLOW) + '18',
+                            borderColor: (activeSpace.color || colors.NOTES_GLOW) + '50',
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.spaceTagText,
+                            { color: activeSpace.color || colors.NOTES_GLOW },
+                          ]}
+                        >
+                          {activeSpace.icon} {activeSpace.name}
+                        </Text>
+                      </View>
+                    </View>
                   </View>
                   <TouchableOpacity
                     style={styles.closeBtn}
@@ -216,6 +238,18 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '700',
     color: colors.WHITE,
+  },
+  spaceTagPill: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    marginTop: 2,
+    alignSelf: 'flex-start',
+  },
+  spaceTagText: {
+    fontSize: 10,
+    fontWeight: '700',
   },
   closeBtn: {
     width: 36,

@@ -18,6 +18,7 @@ import { GoalIcon } from './icons/GoalIcon';
 import { CheckmarkSmallIcon } from './icons/CheckmarkSmallIcon';
 import { StorageService } from '../services/storage';
 import { NoteItem, TaskItem, EventItem, GoalItem, ScreenType, SCREENS } from '../types';
+import { useSpaces } from '../context/SpacesContext';
 import colors from '../constants/colors';
 
 type SearchFilterType = 'all' | 'notes' | 'tasks' | 'events' | 'goals';
@@ -30,6 +31,10 @@ interface SearchResultItem {
   extraInfo?: string;
   isCompleted?: boolean;
   dateStr?: string;
+  spaceId?: string;
+  spaceName?: string;
+  spaceIcon?: string;
+  spaceColor?: string;
 }
 
 interface SearchModalProps {
@@ -44,6 +49,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   onNavigateToScreen,
 }) => {
   const insets = useSafeAreaInsets();
+  const { spaces, isVaultUnlocked, vaultSettings } = useSpaces();
   const [query, setQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<SearchFilterType>('all');
 
@@ -75,13 +81,22 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   const allItems: SearchResultItem[] = useMemo(() => {
     const list: SearchResultItem[] = [];
+    const isPersonalLocked = vaultSettings.isPinSet && !isVaultUnlocked;
+    const getSpace = (spaceId?: string) => spaces.find((s) => s.id === (spaceId || 'personal'));
 
     notes.forEach((item) => {
+      const sId = item.spaceId || 'personal';
+      if (sId === 'personal' && isPersonalLocked) return;
+      const sp = getSpace(sId);
       list.push({
         id: item.id,
         type: 'note',
         title: item.title,
         subtitle: item.content?.trim() || undefined,
+        spaceId: sId,
+        spaceName: sp?.name,
+        spaceIcon: sp?.icon,
+        spaceColor: sp?.color,
         dateStr: item.updatedAt
           ? new Date(item.updatedAt).toLocaleDateString('en-US', {
               month: 'short',
@@ -92,12 +107,19 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     });
 
     tasks.forEach((item) => {
+      const sId = item.spaceId || 'personal';
+      if (sId === 'personal' && isPersonalLocked) return;
+      const sp = getSpace(sId);
       list.push({
         id: item.id,
         type: 'task',
         title: item.title,
         subtitle: item.description?.trim() || undefined,
         isCompleted: item.completed,
+        spaceId: sId,
+        spaceName: sp?.name,
+        spaceIcon: sp?.icon,
+        spaceColor: sp?.color,
         extraInfo: item.dueDate
           ? `${item.dueDate}${item.dueTime ? ' ' + item.dueTime : ''}`
           : undefined,
@@ -105,28 +127,42 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     });
 
     events.forEach((item) => {
+      const sId = item.spaceId || 'personal';
+      if (sId === 'personal' && isPersonalLocked) return;
+      const sp = getSpace(sId);
       const locationNote = [item.location, item.notes].filter(Boolean).join(' • ');
       list.push({
         id: item.id,
         type: 'event',
         title: item.title,
         subtitle: locationNote || undefined,
+        spaceId: sId,
+        spaceName: sp?.name,
+        spaceIcon: sp?.icon,
+        spaceColor: sp?.color,
         extraInfo: `${item.date}${item.time ? ' at ' + item.time : ''}`,
       });
     });
 
     goals.forEach((item) => {
+      const sId = item.spaceId || 'personal';
+      if (sId === 'personal' && isPersonalLocked) return;
+      const sp = getSpace(sId);
       list.push({
         id: item.id,
         type: 'goal',
         title: item.title,
         subtitle: item.description?.trim() || undefined,
+        spaceId: sId,
+        spaceName: sp?.name,
+        spaceIcon: sp?.icon,
+        spaceColor: sp?.color,
         extraInfo: item.targetDate ? `Target: ${item.targetDate}` : undefined,
       });
     });
 
     return list;
-  }, [notes, tasks, events, goals]);
+  }, [notes, tasks, events, goals, spaces, isVaultUnlocked, vaultSettings]);
 
   const filteredResults = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -313,15 +349,37 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                         >
                           {item.title}
                         </Text>
-                        <View
-                          style={[
-                            styles.typeBadge,
-                            { backgroundColor: typeColor + '20', borderColor: typeColor + '50' },
-                          ]}
-                        >
-                          <Text style={[styles.typeBadgeText, { color: typeColor }]}>
-                            {item.type.toUpperCase()}
-                          </Text>
+                        <View style={styles.badgesWrapper}>
+                          {item.spaceName && (
+                            <View
+                              style={[
+                                styles.spaceBadge,
+                                {
+                                  backgroundColor: (item.spaceColor || colors.TEXT_MUTED) + '20',
+                                  borderColor: (item.spaceColor || colors.TEXT_MUTED) + '50',
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.spaceBadgeText,
+                                  { color: item.spaceColor || colors.WHITE },
+                                ]}
+                              >
+                                {item.spaceIcon} {item.spaceName}
+                              </Text>
+                            </View>
+                          )}
+                          <View
+                            style={[
+                              styles.typeBadge,
+                              { backgroundColor: typeColor + '20', borderColor: typeColor + '50' },
+                            ]}
+                          >
+                            <Text style={[styles.typeBadgeText, { color: typeColor }]}>
+                              {item.type.toUpperCase()}
+                            </Text>
+                          </View>
                         </View>
                       </View>
 
@@ -449,6 +507,21 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 6,
     borderWidth: 1,
+  },
+  badgesWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  spaceBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  spaceBadgeText: {
+    fontSize: 9,
+    fontWeight: '700',
   },
   typeBadgeText: {
     fontSize: 9,

@@ -22,6 +22,7 @@ import {
   DiscardConfirmationModal,
   useDiscardConfirmation,
 } from '../common/DiscardConfirmationModal';
+import { useSpaces } from '../../context/SpacesContext';
 import { NotificationService } from '../../services/notifications';
 import colors from '../../constants/colors';
 import { METRICS } from '../../constants/styles';
@@ -41,6 +42,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   initialData,
 }) => {
   const insets = useSafeAreaInsets();
+  const { activeSpace } = useSpaces();
   const [title, setTitle] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [dueTime, setDueTime] = useState('');
@@ -124,9 +126,29 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                 <View style={styles.headerRow}>
                   <View style={styles.titleWithIcon}>
                     <TaskIcon size={28} />
-                    <Text style={styles.sheetTitle}>
-                      {initialData ? 'Edit Task' : 'New Task'}
-                    </Text>
+                    <View>
+                      <Text style={styles.sheetTitle}>
+                        {initialData ? 'Edit Task' : 'New Task'}
+                      </Text>
+                      <View
+                        style={[
+                          styles.spaceTagPill,
+                          {
+                            backgroundColor: (activeSpace.color || colors.TASKS_GLOW) + '18',
+                            borderColor: (activeSpace.color || colors.TASKS_GLOW) + '50',
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.spaceTagText,
+                            { color: activeSpace.color || colors.TASKS_GLOW },
+                          ]}
+                        >
+                          {activeSpace.icon} {activeSpace.name}
+                        </Text>
+                      </View>
+                    </View>
                   </View>
                   <TouchableOpacity
                     style={styles.closeBtn}
@@ -281,6 +303,18 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '700',
     color: colors.WHITE,
+  },
+  spaceTagPill: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    marginTop: 2,
+    alignSelf: 'flex-start',
+  },
+  spaceTagText: {
+    fontSize: 10,
+    fontWeight: '700',
   },
   closeBtn: {
     width: 36,

@@ -21,6 +21,7 @@ import {
   DiscardConfirmationModal,
   useDiscardConfirmation,
 } from '../common/DiscardConfirmationModal';
+import { useSpaces } from '../../context/SpacesContext';
 import colors from '../../constants/colors';
 import { METRICS } from '../../constants/styles';
 import { EventItem } from '../../types';
@@ -39,6 +40,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
   initialData,
 }) => {
   const insets = useSafeAreaInsets();
+  const { activeSpace } = useSpaces();
   const [title, setTitle] = useState('');
   const [location, setLocation] = useState('');
   const [date, setDate] = useState('');
@@ -120,9 +122,29 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                 <View style={styles.headerRow}>
                   <View style={styles.titleWithIcon}>
                     <EventIcon size={28} day={new Date().getDate()} />
-                    <Text style={styles.sheetTitle}>
-                      {initialData ? 'Edit Event' : 'New Event'}
-                    </Text>
+                    <View>
+                      <Text style={styles.sheetTitle}>
+                        {initialData ? 'Edit Event' : 'New Event'}
+                      </Text>
+                      <View
+                        style={[
+                          styles.spaceTagPill,
+                          {
+                            backgroundColor: (activeSpace.color || colors.EVENTS_GLOW) + '18',
+                            borderColor: (activeSpace.color || colors.EVENTS_GLOW) + '50',
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.spaceTagText,
+                            { color: activeSpace.color || colors.EVENTS_GLOW },
+                          ]}
+                        >
+                          {activeSpace.icon} {activeSpace.name}
+                        </Text>
+                      </View>
+                    </View>
                   </View>
                   <TouchableOpacity
                     style={styles.closeBtn}
@@ -250,6 +272,18 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '700',
     color: colors.WHITE,
+  },
+  spaceTagPill: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    marginTop: 2,
+    alignSelf: 'flex-start',
+  },
+  spaceTagText: {
+    fontSize: 10,
+    fontWeight: '700',
   },
   closeBtn: {
     width: 36,

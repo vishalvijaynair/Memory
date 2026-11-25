@@ -16,6 +16,7 @@ import { EventIcon } from '../components/icons/EventIcon';
 import { TrashIcon } from '../components/icons/TrashIcon';
 import { SearchBar } from '../components/common/SearchBar';
 import { CreateEventModal } from '../components/forms/CreateEventModal';
+import { useSpaces } from '../context/SpacesContext';
 import { StorageService } from '../services/storage';
 import { EventItem } from '../types';
 import { toTimestamp, toMidnightTs } from '../utils/dateTime';
@@ -34,6 +35,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
+  const { activeSpace, activeSpaceId } = useSpaces();
   const [events, setEvents] = useState<EventItem[]>(() => StorageService.getEventsSync() || []);
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getEventsSync());
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
@@ -53,7 +55,14 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   };
 
   const handleSaveEvent = async (eventData: Partial<EventItem>) => {
-    const updated = await StorageService.saveEvent(eventData as EventItem);
+    const toSave: EventItem = {
+      ...(eventData as EventItem),
+      spaceId: eventData.spaceId || activeSpaceId,
+      createdBy:
+        eventData.createdBy ||
+        (activeSpace.type === 'shared' ? { id: 'user_local', name: 'You' } : undefined),
+    };
+    const updated = await StorageService.saveEvent(toSave);
     setEvents(updated);
     setEditingEvent(null);
   };
@@ -70,7 +79,9 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
     }
   };
 
-  const filteredEvents = events.filter((item) => {
+  const spaceEvents = events.filter((e) => (e.spaceId || 'personal') === activeSpaceId);
+
+  const filteredEvents = spaceEvents.filter((item) => {
     // Filter tab logic
     if (filter !== 'all') {
       const now = Date.now();
@@ -104,19 +115,41 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
         onBack={onBack}
       />
 
+      {activeSpace.type === 'shared' && (
+        <View
+          style={[
+            styles.spaceBanner,
+            {
+              backgroundColor: (activeSpace.color || colors.EVENTS_GLOW) + '15',
+              borderColor: (activeSpace.color || colors.EVENTS_GLOW) + '40',
+            },
+          ]}
+        >
+          <Text style={styles.spaceBannerEmoji}>{activeSpace.icon}</Text>
+          <Text
+            style={[
+              styles.spaceBannerText,
+              { color: activeSpace.color || colors.EVENTS_GLOW },
+            ]}
+          >
+            {activeSpace.name} (Shared Circle)
+          </Text>
+        </View>
+      )}
+
       {/* Search Bar */}
-      {events.length > 0 && (
+      {spaceEvents.length > 0 && (
         <View style={styles.searchContainer}>
           <SearchBar
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search events..."
+            placeholder={`Search ${activeSpace.name} events...`}
           />
         </View>
       )}
 
       {/* Filter Tabs */}
-      {events.length > 0 && (
+      {spaceEvents.length > 0 && (
         <View style={styles.filterRow}>
           {(['all', 'upcoming', 'past'] as const).map((tab) => (
             <TouchableOpacity
@@ -146,13 +179,17 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
 
       {loading ? (
         <View style={styles.loadingContainer} />
-      ) : events.length === 0 ? (
+      ) : spaceEvents.length === 0 ? (
         <EmptyState
           icon={<EventIcon size={72} day={new Date().getDate()} />}
-          title="No events scheduled"
-          description="Keep track of meetings, key milestones, gatherings, and scheduled plans."
+          title={activeSpace.type === 'shared' ? `No events in ${activeSpace.name}` : 'No events scheduled'}
+          description={
+            activeSpace.type === 'shared'
+              ? `Keep track of group gatherings, trips, and scheduled plans for ${activeSpace.name}.`
+              : 'Keep track of meetings, key milestones, gatherings, and scheduled plans.'
+          }
           buttonLabel="Schedule an Event"
-          accentColor={colors.EVENTS_GLOW}
+          accentColor={activeSpace.color || colors.EVENTS_GLOW}
           onAction={() => {
             setEditingEvent(null);
             setModalVisible(true);
@@ -202,6 +239,11 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                     {item.notes}
                   </Text>
                 ) : null}
+                {item.createdBy && (
+                  <View style={styles.authorBadge}>
+                    <Text style={styles.authorBadgeText}>👤 {item.createdBy.name}</Text>
+                  </View>
+                )}
               </View>
 
               {/* Delete */}
@@ -218,7 +260,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       )}
 
       {/* Floating Action Button */}
-      {!loading && filteredEvents.length > 0 && (
+      {!loading && spaceEvents.length > 0 && (
         <View style={styles.fabContainer}>
           <AddButton
             onPress={() => {
@@ -345,6 +387,37 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.TEXT_MUTED,
     marginTop: 2,
+  },
+  authorBadge: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    alignSelf: 'flex-start',
+    marginTop: 6,
+  },
+  authorBadgeText: {
+    fontSize: 11,
+    color: colors.TEXT_MUTED,
+    fontWeight: '600',
+  },
+  spaceBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginHorizontal: METRICS.paddingHorizontal,
+    marginBottom: 10,
+    gap: 8,
+  },
+  spaceBannerEmoji: {
+    fontSize: 16,
+  },
+  spaceBannerText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   deleteBtn: {
     padding: 4,

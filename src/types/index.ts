@@ -1,7 +1,50 @@
+export type SpaceType = 'personal' | 'shared';
+
+export interface SpaceMember {
+  id: string;
+  name: string;
+  avatarColor?: string;
+  isOwner?: boolean;
+}
+
+export interface Space {
+  id: string;
+  name: string;
+  type: SpaceType;
+  icon: string;
+  color: string;
+  description?: string;
+  members?: SpaceMember[];
+  inviteCode?: string;
+  createdAt: number;
+}
+
+export interface AuthorInfo {
+  id: string;
+  name: string;
+}
+
+export interface GoalContributor {
+  memberId: string;
+  name: string;
+  note?: string;
+}
+
+export interface VaultSettings {
+  isPinSet: boolean;
+  pinHash?: string;
+  salt?: string;
+  autoLockMinutes: number;
+  securityQuestion?: string;
+  securityAnswerHash?: string;
+}
+
 export interface NoteItem {
   id: string;
   title: string;
   content: string;
+  spaceId?: string;
+  createdBy?: AuthorInfo;
   createdAt: number;
   updatedAt: number;
   colorTag?: string;
@@ -18,6 +61,9 @@ export interface TaskItem {
   dueTime?: string;
   hasReminder?: boolean;
   repeat?: RepeatOption;
+  spaceId?: string;
+  createdBy?: AuthorInfo;
+  assignedTo?: AuthorInfo;
   createdAt: number;
 }
 
@@ -28,6 +74,8 @@ export interface EventItem {
   date: string;
   time?: string;
   notes?: string;
+  spaceId?: string;
+  createdBy?: AuthorInfo;
   createdAt: number;
 }
 
@@ -36,6 +84,9 @@ export interface GoalItem {
   title: string;
   description?: string;
   targetDate?: string;
+  spaceId?: string;
+  createdBy?: AuthorInfo;
+  contributors?: GoalContributor[];
   createdAt: number;
 }
 

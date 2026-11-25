@@ -16,6 +16,7 @@ import { GoalIcon } from '../components/icons/GoalIcon';
 import { TrashIcon } from '../components/icons/TrashIcon';
 import { SearchBar } from '../components/common/SearchBar';
 import { CreateGoalModal } from '../components/forms/CreateGoalModal';
+import { useSpaces } from '../context/SpacesContext';
 import { StorageService } from '../services/storage';
 import { GoalItem } from '../types';
 import colors from '../constants/colors';
@@ -39,6 +40,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
+  const { activeSpace, activeSpaceId } = useSpaces();
   const [goals, setGoals] = useState<GoalItem[]>(() => StorageService.getGoalsSync() || []);
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getGoalsSync());
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
@@ -58,7 +60,14 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
   };
 
   const handleSaveGoal = async (goalData: Partial<GoalItem>) => {
-    const updated = await StorageService.saveGoal(goalData as GoalItem);
+    const toSave: GoalItem = {
+      ...(goalData as GoalItem),
+      spaceId: goalData.spaceId || activeSpaceId,
+      createdBy:
+        goalData.createdBy ||
+        (activeSpace.type === 'shared' ? { id: 'user_local', name: 'You' } : undefined),
+    };
+    const updated = await StorageService.saveGoal(toSave);
     setGoals(updated);
     setEditingGoal(null);
   };
@@ -75,7 +84,9 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
     }
   };
 
-  const filteredGoals = goals.filter((item) => {
+  const spaceGoals = goals.filter((g) => (g.spaceId || 'personal') === activeSpaceId);
+
+  const filteredGoals = spaceGoals.filter((item) => {
     // Filter tab logic
     if (filter === 'target' && !item.targetDate) return false;
     if (filter === 'ongoing' && item.targetDate) return false;
@@ -102,19 +113,41 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
         onBack={onBack}
       />
 
+      {activeSpace.type === 'shared' && (
+        <View
+          style={[
+            styles.spaceBanner,
+            {
+              backgroundColor: (activeSpace.color || colors.GOALS_GLOW) + '15',
+              borderColor: (activeSpace.color || colors.GOALS_GLOW) + '40',
+            },
+          ]}
+        >
+          <Text style={styles.spaceBannerEmoji}>{activeSpace.icon}</Text>
+          <Text
+            style={[
+              styles.spaceBannerText,
+              { color: activeSpace.color || colors.GOALS_GLOW },
+            ]}
+          >
+            {activeSpace.name} (Shared Goals)
+          </Text>
+        </View>
+      )}
+
       {/* Search Bar */}
-      {goals.length > 0 && (
+      {spaceGoals.length > 0 && (
         <View style={styles.searchContainer}>
           <SearchBar
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search goals..."
+            placeholder={`Search ${activeSpace.name} goals...`}
           />
         </View>
       )}
 
       {/* Filter Tabs */}
-      {goals.length > 0 && (
+      {spaceGoals.length > 0 && (
         <View style={styles.filterRow}>
           {GOAL_FILTER_TABS.map((tab) => (
             <TouchableOpacity
@@ -144,13 +177,17 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
 
       {loading ? (
         <View style={styles.loadingContainer} />
-      ) : goals.length === 0 ? (
+      ) : spaceGoals.length === 0 ? (
         <EmptyState
           icon={<GoalIcon size={72} />}
-          title="No goals set yet"
-          description="Set ambitious targets, break them into milestones, and track your long-term success."
-          buttonLabel="Set a Goal"
-          accentColor={colors.GOALS_GLOW}
+          title={activeSpace.type === 'shared' ? `No shared goals in ${activeSpace.name}` : 'No goals yet'}
+          description={
+            activeSpace.type === 'shared'
+              ? `Set milestones to conquer together—vacation savings, fitness targets, or shared projects.`
+              : 'Set clear, meaningful aspirations and milestones to work toward.'
+          }
+          buttonLabel={activeSpace.type === 'shared' ? 'Create a Shared Goal' : 'Create a Goal'}
+          accentColor={activeSpace.color || colors.GOALS_GLOW}
           onAction={() => {
             setEditingGoal(null);
             setModalVisible(true);
@@ -191,6 +228,13 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                   {item.targetDate ? (
                     <Text style={styles.targetDateText}>🎯 Target: {item.targetDate}</Text>
                   ) : null}
+                  {item.createdBy && (
+                    <View style={styles.authorBadge}>
+                      <Text style={styles.authorBadgeText}>
+                        👥 Shared Goal • By {item.createdBy.name}
+                      </Text>
+                    </View>
+                  )}
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -206,7 +250,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
       )}
 
       {/* Floating Action Button */}
-      {!loading && filteredGoals.length > 0 && (
+      {!loading && spaceGoals.length > 0 && (
         <View style={styles.fabContainer}>
           <AddButton
             onPress={() => {
@@ -312,6 +356,37 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.GOALS_GLOW,
     fontWeight: '600',
+  },
+  authorBadge: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    alignSelf: 'flex-start',
+    marginTop: 6,
+  },
+  authorBadgeText: {
+    fontSize: 11,
+    color: colors.TEXT_MUTED,
+    fontWeight: '600',
+  },
+  spaceBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginHorizontal: METRICS.paddingHorizontal,
+    marginBottom: 10,
+    gap: 8,
+  },
+  spaceBannerEmoji: {
+    fontSize: 16,
+  },
+  spaceBannerText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   noResultsContainer: {
     flex: 1,

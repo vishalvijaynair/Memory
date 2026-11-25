@@ -17,6 +17,7 @@ import { TaskIcon } from '../components/icons/TaskIcon';
 import { TrashIcon } from '../components/icons/TrashIcon';
 import { CheckmarkSmallIcon } from '../components/icons/CheckmarkSmallIcon';
 import { CreateTaskModal } from '../components/forms/CreateTaskModal';
+import { useSpaces } from '../context/SpacesContext';
 import { StorageService } from '../services/storage';
 import { TaskItem } from '../types';
 import colors from '../constants/colors';
@@ -32,6 +33,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
+  const { activeSpace, activeSpaceId } = useSpaces();
   const [tasks, setTasks] = useState<TaskItem[]>(() => StorageService.getTasksSync() || []);
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getTasksSync());
   const [searchQuery, setSearchQuery] = useState('');
@@ -56,7 +58,14 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   };
 
   const handleSaveTask = async (taskData: Partial<TaskItem>) => {
-    const updated = await StorageService.saveTask(taskData as TaskItem);
+    const toSave: TaskItem = {
+      ...(taskData as TaskItem),
+      spaceId: taskData.spaceId || activeSpaceId,
+      createdBy:
+        taskData.createdBy ||
+        (activeSpace.type === 'shared' ? { id: 'user_local', name: 'You' } : undefined),
+    };
+    const updated = await StorageService.saveTask(toSave);
     setTasks(updated);
     setEditingTask(null);
   };
@@ -73,7 +82,9 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
     }
   };
 
-  const filteredTasks = tasks.filter((t) => {
+  const spaceTasks = tasks.filter((t) => (t.spaceId || 'personal') === activeSpaceId);
+
+  const filteredTasks = spaceTasks.filter((t) => {
     if (filter === 'pending' && t.completed) return false;
     if (filter === 'completed' && !t.completed) return false;
     if (searchQuery.trim()) {
@@ -95,18 +106,40 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
         onBack={onBack}
       />
 
-      {tasks.length > 0 && (
+      {activeSpace.type === 'shared' && (
+        <View
+          style={[
+            styles.spaceBanner,
+            {
+              backgroundColor: (activeSpace.color || colors.TASKS_GLOW) + '15',
+              borderColor: (activeSpace.color || colors.TASKS_GLOW) + '40',
+            },
+          ]}
+        >
+          <Text style={styles.spaceBannerEmoji}>{activeSpace.icon}</Text>
+          <Text
+            style={[
+              styles.spaceBannerText,
+              { color: activeSpace.color || colors.TASKS_GLOW },
+            ]}
+          >
+            {activeSpace.name} (Shared Circle)
+          </Text>
+        </View>
+      )}
+
+      {spaceTasks.length > 0 && (
         <View style={styles.searchContainer}>
           <SearchBar
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search tasks..."
+            placeholder={`Search ${activeSpace.name} tasks...`}
           />
         </View>
       )}
 
       {/* Filter Tabs */}
-      {tasks.length > 0 && (
+      {spaceTasks.length > 0 && (
         <View style={styles.filterRow}>
           {(['all', 'pending', 'completed'] as const).map((tab) => (
             <TouchableOpacity
@@ -133,13 +166,17 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
 
       {loading ? (
         <View style={styles.loadingContainer} />
-      ) : tasks.length === 0 ? (
+      ) : spaceTasks.length === 0 ? (
         <EmptyState
           icon={<TaskIcon size={72} />}
-          title="No tasks yet"
-          description="Organize your daily priorities, focus tasks, and action items."
+          title={activeSpace.type === 'shared' ? `No tasks in ${activeSpace.name}` : 'No tasks yet'}
+          description={
+            activeSpace.type === 'shared'
+              ? `Manage collaborative tasks, chores, and group action items for ${activeSpace.name}.`
+              : 'Organize your daily priorities, focus tasks, and action items.'
+          }
           buttonLabel="Add a Task"
-          accentColor={colors.TASKS_GLOW}
+          accentColor={activeSpace.color || colors.TASKS_GLOW}
           onAction={() => {
             setEditingTask(null);
             setModalVisible(true);
@@ -192,11 +229,18 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                   {item.title}
                 </Text>
 
-                {(item.dueDate || item.dueTime) ? (
-                  <Text style={styles.dueDateText}>
-                    ⏰ {item.dueDate || ""}{item.dueDate && item.dueTime ? " • " : ""}{item.dueTime || ""}
-                  </Text>
-                ) : null}
+                <View style={styles.taskFooterRow}>
+                  {(item.dueDate || item.dueTime) ? (
+                    <Text style={styles.dueDateText}>
+                      ⏰ {item.dueDate || ""}{item.dueDate && item.dueTime ? " • " : ""}{item.dueTime || ""}
+                    </Text>
+                  ) : null}
+                  {item.createdBy && (
+                    <View style={styles.authorBadge}>
+                      <Text style={styles.authorBadgeText}>👤 {item.createdBy.name}</Text>
+                    </View>
+                  )}
+                </View>
               </TouchableOpacity>
 
               {/* Delete */}
@@ -213,7 +257,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
       )}
 
       {/* Floating Action Button */}
-      {!loading && filteredTasks.length > 0 && (
+      {!loading && spaceTasks.length > 0 && (
         <View style={styles.fabContainer}>
           <AddButton
             onPress={() => {
@@ -322,6 +366,41 @@ const styles = StyleSheet.create({
     color: colors.TASKS_GLOW,
     fontWeight: '600',
     marginTop: 4,
+  },
+  taskFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  authorBadge: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  authorBadgeText: {
+    fontSize: 11,
+    color: colors.TEXT_MUTED,
+    fontWeight: '600',
+  },
+  spaceBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginHorizontal: METRICS.paddingHorizontal,
+    marginBottom: 10,
+    gap: 8,
+  },
+  spaceBannerEmoji: {
+    fontSize: 16,
+  },
+  spaceBannerText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   deleteBtn: {
     padding: 4,
