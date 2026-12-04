@@ -42,6 +42,10 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
 
   useEffect(() => {
     loadNotes();
+    const unsub = StorageService.subscribe(() => {
+      loadNotes();
+    });
+    return () => unsub();
   }, []);
 
   const loadNotes = async () => {

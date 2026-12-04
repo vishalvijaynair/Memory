@@ -51,6 +51,10 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
 
   useEffect(() => {
     loadGoals();
+    const unsub = StorageService.subscribe(() => {
+      loadGoals();
+    });
+    return () => unsub();
   }, []);
 
   const loadGoals = async () => {

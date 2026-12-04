@@ -44,6 +44,10 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
 
   useEffect(() => {
     loadTasks();
+    const unsub = StorageService.subscribe(() => {
+      loadTasks();
+    });
+    return () => unsub();
   }, []);
 
   const loadTasks = async () => {

@@ -46,6 +46,10 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
 
   useEffect(() => {
     loadEvents();
+    const unsub = StorageService.subscribe(() => {
+      loadEvents();
+    });
+    return () => unsub();
   }, []);
 
   const loadEvents = async () => {

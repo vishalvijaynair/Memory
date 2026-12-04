@@ -9,6 +9,8 @@ import {
   VaultSettings,
 } from '../types';
 import { NotificationService } from './notifications';
+import { ItemsSyncService } from './firebase/itemsSyncService';
+import { AuthService } from './firebase/authService';
 
 const STORAGE_KEYS = {
   NOTES: '@memory_notes',
@@ -119,6 +121,67 @@ const ensureSpaceId = <T extends { spaceId?: string }>(item: T): T => {
 };
 
 export const StorageService = {
+  // Listeners for real-time reactivity
+  listeners: new Set<() => void>(),
+
+  subscribe(callback: () => void): () => void {
+    this.listeners.add(callback);
+    return () => {
+      this.listeners.delete(callback);
+    };
+  },
+
+  notifyListeners(): void {
+    this.listeners.forEach((cb) => {
+      try {
+        cb();
+      } catch (err) {
+        console.error('Storage listener error:', err);
+      }
+    });
+  },
+
+  async mergeRemoteItems(
+    spaceId: string,
+    payload: { notes?: NoteItem[]; tasks?: TaskItem[]; events?: EventItem[]; goals?: GoalItem[] }
+  ): Promise<void> {
+    if (spaceId === 'personal') return;
+
+    if (payload.notes) {
+      const current = await this.getNotes();
+      const otherNotes = current.filter((n) => (n.spaceId || 'personal') !== spaceId);
+      const updated = [...payload.notes, ...otherNotes];
+      notesCache = updated;
+      await AsyncStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(updated));
+    }
+
+    if (payload.tasks) {
+      const current = await this.getTasks();
+      const otherTasks = current.filter((t) => (t.spaceId || 'personal') !== spaceId);
+      const updated = [...payload.tasks, ...otherTasks];
+      tasksCache = updated;
+      await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
+    }
+
+    if (payload.events) {
+      const current = await this.getEvents();
+      const otherEvents = current.filter((e) => (e.spaceId || 'personal') !== spaceId);
+      const updated = [...payload.events, ...otherEvents];
+      eventsCache = updated;
+      await AsyncStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(updated));
+    }
+
+    if (payload.goals) {
+      const current = await this.getGoals();
+      const otherGoals = current.filter((g) => (g.spaceId || 'personal') !== spaceId);
+      const updated = [...payload.goals, ...otherGoals];
+      goalsCache = updated;
+      await AsyncStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(updated));
+    }
+
+    this.notifyListeners();
+  },
+
   // Preload all storage keys in parallel on startup
   async preloadAll(): Promise<void> {
     const [, tasks, events] = await Promise.all([
@@ -262,6 +325,16 @@ export const StorageService = {
       }
       notesCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(updated));
+      this.notifyListeners();
+
+      if (note.spaceId && note.spaceId !== 'personal') {
+        AuthService.getCurrentUser().then((user) => {
+          if (user) {
+            ItemsSyncService.syncSaveItem(note.spaceId!, 'notes', note, user);
+          }
+        });
+      }
+
       return updated;
     } catch (e) {
       console.error('Failed to save note', e);
@@ -272,9 +345,16 @@ export const StorageService = {
   async deleteNote(id: string): Promise<NoteItem[]> {
     try {
       const current = await this.getNotes();
+      const itemToDelete = current.find((n) => n.id === id);
       const updated = current.filter((n) => n.id !== id);
       notesCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(updated));
+      this.notifyListeners();
+
+      if (itemToDelete?.spaceId && itemToDelete.spaceId !== 'personal') {
+        ItemsSyncService.syncDeleteItem(itemToDelete.spaceId, 'notes', id);
+      }
+
       return updated;
     } catch (e) {
       console.error('Failed to delete note', e);
@@ -317,9 +397,18 @@ export const StorageService = {
       }
       tasksCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
+      this.notifyListeners();
 
       // Schedule or update notification alert
       NotificationService.scheduleTask(task);
+
+      if (task.spaceId && task.spaceId !== 'personal') {
+        AuthService.getCurrentUser().then((user) => {
+          if (user) {
+            ItemsSyncService.syncSaveItem(task.spaceId!, 'tasks', task, user);
+          }
+        });
+      }
 
       return updated;
     } catch (e) {
@@ -341,12 +430,21 @@ export const StorageService = {
       });
       tasksCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
+      this.notifyListeners();
 
       if (toggledTask) {
         if (toggledTask.completed) {
           NotificationService.cancel(`task-${id}`);
         } else {
           NotificationService.scheduleTask(toggledTask);
+        }
+
+        if (toggledTask.spaceId && toggledTask.spaceId !== 'personal') {
+          AuthService.getCurrentUser().then((user) => {
+            if (user) {
+              ItemsSyncService.syncSaveItem(toggledTask!.spaceId!, 'tasks', toggledTask!, user);
+            }
+          });
         }
       }
 
@@ -360,12 +458,18 @@ export const StorageService = {
   async deleteTask(id: string): Promise<TaskItem[]> {
     try {
       const current = await this.getTasks();
+      const itemToDelete = current.find((t) => t.id === id);
       const updated = current.filter((t) => t.id !== id);
       tasksCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
+      this.notifyListeners();
 
       // Cancel any active notification
       NotificationService.cancel(`task-${id}`);
+
+      if (itemToDelete?.spaceId && itemToDelete.spaceId !== 'personal') {
+        ItemsSyncService.syncDeleteItem(itemToDelete.spaceId, 'tasks', id);
+      }
 
       return updated;
     } catch (e) {
@@ -409,9 +513,18 @@ export const StorageService = {
       }
       eventsCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(updated));
+      this.notifyListeners();
 
       // Schedule or update notification alert
       NotificationService.scheduleEvent(event);
+
+      if (event.spaceId && event.spaceId !== 'personal') {
+        AuthService.getCurrentUser().then((user) => {
+          if (user) {
+            ItemsSyncService.syncSaveItem(event.spaceId!, 'events', event, user);
+          }
+        });
+      }
 
       return updated;
     } catch (e) {
@@ -423,12 +536,18 @@ export const StorageService = {
   async deleteEvent(id: string): Promise<EventItem[]> {
     try {
       const current = await this.getEvents();
+      const itemToDelete = current.find((ev) => ev.id === id);
       const updated = current.filter((ev) => ev.id !== id);
       eventsCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(updated));
+      this.notifyListeners();
 
       // Cancel any active notification
       NotificationService.cancel(`event-${id}`);
+
+      if (itemToDelete?.spaceId && itemToDelete.spaceId !== 'personal') {
+        ItemsSyncService.syncDeleteItem(itemToDelete.spaceId, 'events', id);
+      }
 
       return updated;
     } catch (e) {
@@ -472,6 +591,16 @@ export const StorageService = {
       }
       goalsCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(updated));
+      this.notifyListeners();
+
+      if (goal.spaceId && goal.spaceId !== 'personal') {
+        AuthService.getCurrentUser().then((user) => {
+          if (user) {
+            ItemsSyncService.syncSaveItem(goal.spaceId!, 'goals', goal, user);
+          }
+        });
+      }
+
       return updated;
     } catch (e) {
       console.error('Failed to save goal', e);
@@ -487,6 +616,17 @@ export const StorageService = {
       );
       goalsCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(updated));
+      this.notifyListeners();
+
+      const targetGoal = updated.find((g) => g.id === id);
+      if (targetGoal?.spaceId && targetGoal.spaceId !== 'personal') {
+        AuthService.getCurrentUser().then((user) => {
+          if (user) {
+            ItemsSyncService.syncSaveItem(targetGoal.spaceId!, 'goals', targetGoal, user);
+          }
+        });
+      }
+
       return updated;
     } catch (e) {
       console.error('Failed to update goal progress', e);
@@ -497,9 +637,16 @@ export const StorageService = {
   async deleteGoal(id: string): Promise<GoalItem[]> {
     try {
       const current = await this.getGoals();
+      const itemToDelete = current.find((g) => g.id === id);
       const updated = current.filter((g) => g.id !== id);
       goalsCache = updated;
       await AsyncStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(updated));
+      this.notifyListeners();
+
+      if (itemToDelete?.spaceId && itemToDelete.spaceId !== 'personal') {
+        ItemsSyncService.syncDeleteItem(itemToDelete.spaceId, 'goals', id);
+      }
+
       return updated;
     } catch (e) {
       console.error('Failed to delete goal', e);
