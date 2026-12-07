@@ -1,355 +1,68 @@
 rules_version = '2';
 
-// ===============================================================
-// Assumed Data Model
-// ===============================================================
-//
-// Application: Memory (Personal and Shared Spaces)
-// Personal Space is strictly local (AsyncStorage) and not synced.
-// Shared Spaces (circles) and their items sync to Cloud Firestore.
-//
-// Collection: /spaces/{spaceId}
-// Document ID: circle_<random_id>
-// Fields:
-//   - id: string (required, 3-64 chars, matches spaceId) - Circle ID
-//   - name: string (required, 1-100 chars) - Circle display name
-//   - type: string (required, value: 'shared') - Space type
-//   - icon: string (required, 1-50 chars) - Icon name
-//   - color: string (required, 1-30 chars) - Hex theme color
-//   - description: string (optional, 0-500 chars) - Circle description
-//   - inviteCode: string (required, 4-20 chars) - Unique invite code
-//   - memberUids: list of strings (required, 1-100 UIDs) - Member UID array
-//   - members: list of maps (required, 1-100 items) - Member profile info
-//   - createdAt: number (required, timestamp in ms > 0, immutable)
-//   - updatedAt: number (optional, timestamp in ms > 0)
-//
-// Subcollection: /spaces/{spaceId}/notes/{noteId}
-// Fields:
-//   - id: string (required, 1-128 chars, matches noteId, immutable)
-//   - title: string (required, 0-200 chars)
-//   - content: string (required, 0-50000 chars)
-//   - spaceId: string (required, matches parent spaceId, immutable)
-//   - createdBy: map (required, keys: ['id', 'name'])
-//       - id: string (creator UID, matches request.auth.uid on create, immutable)
-//       - name: string (1-100 chars)
-//   - createdAt: number (required, ms > 0, immutable)
-//   - updatedAt: number (required, ms > 0)
-//   - colorTag: string (optional, 0-30 chars)
-//
-// Subcollection: /spaces/{spaceId}/tasks/{taskId}
-// Fields:
-//   - id: string (required, 1-128 chars, matches taskId, immutable)
-//   - title: string (required, 1-200 chars)
-//   - description: string (optional, 0-2000 chars)
-//   - completed: bool (required)
-//   - dueDate: string (optional, 0-50 chars)
-//   - dueTime: string (optional, 0-30 chars)
-//   - hasReminder: bool (optional)
-//   - repeat: string (optional, 'None' | 'Daily' | 'Weekly' | 'Monthly')
-//   - spaceId: string (required, matches parent spaceId, immutable)
-//   - createdBy: map (required, keys: ['id', 'name'])
-//       - id: string (creator UID, matches request.auth.uid on create, immutable)
-//       - name: string (1-100 chars)
-//   - assignedTo: map (optional, keys: ['id', 'name'])
-//   - createdAt: number (required, ms > 0, immutable)
-//   - updatedAt: number (optional, ms > 0)
-//
-// Subcollection: /spaces/{spaceId}/events/{eventId}
-// Fields:
-//   - id: string (required, 1-128 chars, matches eventId, immutable)
-//   - title: string (required, 1-200 chars)
-//   - location: string (optional, 0-200 chars)
-//   - date: string (required, 1-50 chars)
-//   - time: string (optional, 0-30 chars)
-//   - notes: string (optional, 0-5000 chars)
-//   - spaceId: string (required, matches parent spaceId, immutable)
-//   - createdBy: map (required, keys: ['id', 'name'])
-//       - id: string (creator UID, matches request.auth.uid on create, immutable)
-//       - name: string (1-100 chars)
-//   - createdAt: number (required, ms > 0, immutable)
-//   - updatedAt: number (optional, ms > 0)
-//
-// Subcollection: /spaces/{spaceId}/goals/{goalId}
-// Fields:
-//   - id: string (required, 1-128 chars, matches goalId, immutable)
-//   - title: string (required, 1-200 chars)
-//   - description: string (optional, 0-2000 chars)
-//   - targetDate: string (optional, 0-50 chars)
-//   - spaceId: string (required, matches parent spaceId, immutable)
-//   - createdBy: map (required, keys: ['id', 'name'])
-//       - id: string (creator UID, matches request.auth.uid on create, immutable)
-//       - name: string (1-100 chars)
-//   - contributors: list of maps (optional, max 50 items)
-//   - createdAt: number (required, ms > 0, immutable)
-//   - updatedAt: number (optional, ms > 0)
-//
-// ===============================================================
-
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ===============================================================
-    // Global Helper Functions
-    // ===============================================================
-
-    // Check if the request is from an authenticated user
-    function isAuthenticated() {
+    function isSignedIn() {
       return request.auth != null;
     }
 
-    // Verify parent space membership by inspecting spaceId's memberUids array
-    function isSpaceMember(spaceId) {
-      return isAuthenticated() &&
-        exists(/databases/$(database)/documents/spaces/$(spaceId)) &&
-        (request.auth.uid in get(/databases/$(database)/documents/spaces/$(spaceId)).data.memberUids);
+    function isMember(spaceId) {
+      return isSignedIn() &&
+        request.auth.uid in get(/databases/$(database)/documents/spaces/$(spaceId)).data.memberUids;
     }
-
-    // Validate author structure denormalized in items
-    function isValidAuthorInfo(author) {
-      return author is map &&
-        author.keys().hasAll(['id', 'name']) &&
-        author.keys().hasOnly(['id', 'name']) &&
-        author.id is string && author.id.size() > 0 && author.id.size() <= 128 &&
-        author.name is string && author.name.size() > 0 && author.name.size() <= 100;
-    }
-
-    // ===============================================================
-    // Domain Validator: Space
-    // ===============================================================
-
-    function isValidSpace(data) {
-      return data.keys().hasAll(['id', 'name', 'type', 'icon', 'color', 'inviteCode', 'memberUids', 'members', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'name', 'type', 'icon', 'color', 'description', 'inviteCode', 'memberUids', 'members', 'createdAt', 'updatedAt']) &&
-        data.id is string && data.id.size() >= 3 && data.id.size() <= 64 &&
-        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
-        data.type == 'shared' &&
-        data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 50 &&
-        data.color is string && data.color.size() >= 1 && data.color.size() <= 30 &&
-        (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
-        data.inviteCode is string && data.inviteCode.size() >= 4 && data.inviteCode.size() <= 20 &&
-        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 100 &&
-        data.members is list && data.members.size() >= 1 && data.members.size() <= 100 &&
-        data.createdAt is number && data.createdAt > 0 &&
-        (!('updatedAt' in data) || (data.updatedAt is number && data.updatedAt > 0));
-    }
-
-    // ===============================================================
-    // Domain Validator: Notes
-    // ===============================================================
-
-    function isValidNote(data) {
-      return data.keys().hasAll(['id', 'title', 'content', 'spaceId', 'createdBy', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'title', 'content', 'spaceId', 'createdBy', 'createdAt', 'updatedAt', 'colorTag']) &&
-        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
-        data.title is string && data.title.size() <= 200 &&
-        data.content is string && data.content.size() <= 50000 &&
-        data.spaceId is string && data.spaceId.size() >= 1 && data.spaceId.size() <= 64 &&
-        isValidAuthorInfo(data.createdBy) &&
-        data.createdAt is number && data.createdAt > 0 &&
-        data.updatedAt is number && data.updatedAt > 0 &&
-        (!('colorTag' in data) || (data.colorTag is string && data.colorTag.size() <= 30));
-    }
-
-    // ===============================================================
-    // Domain Validator: Tasks
-    // ===============================================================
-
-    function isValidTask(data) {
-      return data.keys().hasAll(['id', 'title', 'completed', 'spaceId', 'createdBy', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'title', 'description', 'completed', 'dueDate', 'dueTime', 'hasReminder', 'repeat', 'spaceId', 'createdBy', 'assignedTo', 'createdAt', 'updatedAt']) &&
-        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
-        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
-        (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
-        data.completed is bool &&
-        (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 50)) &&
-        (!('dueTime' in data) || (data.dueTime is string && data.dueTime.size() <= 30)) &&
-        (!('hasReminder' in data) || (data.hasReminder is bool)) &&
-        (!('repeat' in data) || (data.repeat in ['None', 'Daily', 'Weekly', 'Monthly'])) &&
-        data.spaceId is string && data.spaceId.size() >= 1 && data.spaceId.size() <= 64 &&
-        isValidAuthorInfo(data.createdBy) &&
-        (!('assignedTo' in data) || isValidAuthorInfo(data.assignedTo)) &&
-        data.createdAt is number && data.createdAt > 0 &&
-        (!('updatedAt' in data) || (data.updatedAt is number && data.updatedAt > 0));
-    }
-
-    // ===============================================================
-    // Domain Validator: Events
-    // ===============================================================
-
-    function isValidEvent(data) {
-      return data.keys().hasAll(['id', 'title', 'date', 'spaceId', 'createdBy', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'title', 'location', 'date', 'time', 'notes', 'spaceId', 'createdBy', 'createdAt', 'updatedAt']) &&
-        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
-        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
-        (!('location' in data) || (data.location is string && data.location.size() <= 200)) &&
-        data.date is string && data.date.size() >= 1 && data.date.size() <= 50 &&
-        (!('time' in data) || (data.time is string && data.time.size() <= 30)) &&
-        (!('notes' in data) || (data.notes is string && data.notes.size() <= 5000)) &&
-        data.spaceId is string && data.spaceId.size() >= 1 && data.spaceId.size() <= 64 &&
-        isValidAuthorInfo(data.createdBy) &&
-        data.createdAt is number && data.createdAt > 0 &&
-        (!('updatedAt' in data) || (data.updatedAt is number && data.updatedAt > 0));
-    }
-
-    // ===============================================================
-    // Domain Validator: Goals
-    // ===============================================================
-
-    function isValidGoal(data) {
-      return data.keys().hasAll(['id', 'title', 'spaceId', 'createdBy', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'title', 'description', 'targetDate', 'spaceId', 'createdBy', 'contributors', 'createdAt', 'updatedAt']) &&
-        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
-        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
-        (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
-        (!('targetDate' in data) || (data.targetDate is string && data.targetDate.size() <= 50)) &&
-        data.spaceId is string && data.spaceId.size() >= 1 && data.spaceId.size() <= 64 &&
-        isValidAuthorInfo(data.createdBy) &&
-        (!('contributors' in data) || (data.contributors is list && data.contributors.size() <= 50)) &&
-        data.createdAt is number && data.createdAt > 0 &&
-        (!('updatedAt' in data) || (data.updatedAt is number && data.updatedAt > 0));
-    }
-
-    // ===============================================================
-    // Shared Spaces Collection (/spaces/{spaceId})
-    // ===============================================================
 
     match /spaces/{spaceId} {
-
-      // Single document get: allowed if authenticated and either already a member or has invite code
-      allow get: if isAuthenticated() && (
-        (request.auth.uid in resource.data.memberUids) ||
+      allow get: if isSignedIn() && (
+        request.auth.uid in resource.data.memberUids ||
         (resource.data.inviteCode is string && resource.data.inviteCode.size() > 0)
       );
 
-      // List queries: allowed when querying own spaces (array-contains memberUids)
-      // OR looking up a circle by invite code with an explicit limit (<= 5)
-      allow list: if isAuthenticated() && (
-        (request.auth.uid in resource.data.memberUids) ||
-        (resource.data.inviteCode is string && 'limit' in request.query && request.query.limit <= 5)
+      allow list: if isSignedIn() && (
+        request.auth.uid in resource.data.memberUids ||
+        ('limit' in request.query && request.query.limit <= 5)
       );
 
-      // Create: Authenticated user creates space, must be owner and in memberUids
-      allow create: if isAuthenticated() &&
-        isValidSpace(request.resource.data) &&
+      allow create: if isSignedIn() &&
         request.resource.data.id == spaceId &&
+        request.resource.data.type == 'shared' &&
+        request.resource.data.memberUids is list &&
         request.resource.data.memberUids.size() >= 1 &&
-        request.resource.data.memberUids[0] == request.auth.uid &&
-        (request.auth.uid in request.resource.data.memberUids) &&
-        request.resource.data.members.size() >= 1 &&
-        request.resource.data.members[0].id == request.auth.uid;
+        request.resource.data.memberUids[0] == request.auth.uid;
 
-      // Update:
-      // Case 1: Existing member updates circle details (cannot change id, type, createdAt, or owner)
-      // Case 2: New user joins via invite code (appends only their own uid/member, cannot alter circle details)
-      allow update: if isAuthenticated() &&
-        isValidSpace(request.resource.data) &&
+      allow update: if isSignedIn() && (
         (
-          // Case 1: Member updating details
-          (
-            (request.auth.uid in resource.data.memberUids) &&
-            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id', 'type', 'createdAt']) &&
-            request.resource.data.memberUids[0] == resource.data.memberUids[0]
-          ) ||
-          // Case 2: User joining via invite code
-          (
-            !(request.auth.uid in resource.data.memberUids) &&
-            (request.auth.uid in request.resource.data.memberUids) &&
-            request.resource.data.memberUids.hasAll(resource.data.memberUids) &&
-            request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1 &&
-            request.resource.data.members.size() == resource.data.members.size() + 1 &&
-            request.resource.data.memberUids[0] == resource.data.memberUids[0] &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'memberUids', 'updatedAt'])
-          )
-        );
+          request.auth.uid in resource.data.memberUids &&
+          request.resource.data.memberUids[0] == resource.data.memberUids[0] &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id', 'type', 'createdAt'])
+        ) || (
+          !(request.auth.uid in resource.data.memberUids) &&
+          request.auth.uid in request.resource.data.memberUids &&
+          request.resource.data.memberUids.hasAll(resource.data.memberUids) &&
+          request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1 &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'memberUids', 'updatedAt'])
+        )
+      );
 
-      // Delete: Only the circle creator / owner (at index 0 of memberUids) can delete the circle
-      allow delete: if isAuthenticated() &&
-        resource.data.memberUids.size() > 0 &&
+      allow delete: if isSignedIn() &&
         resource.data.memberUids[0] == request.auth.uid;
 
-      // =============================================================
-      // Subcollections
-      // =============================================================
+      match /{col}/{itemId} {
+        allow read, delete: if col in ['notes', 'tasks', 'events', 'goals'] &&
+          isMember(spaceId);
 
-      // Notes Subcollection
-      match /notes/{noteId} {
-        allow read: if isSpaceMember(spaceId);
-
-        allow create: if isSpaceMember(spaceId) &&
-          isValidNote(request.resource.data) &&
-          request.resource.data.id == noteId &&
-          request.resource.data.spaceId == spaceId &&
+        allow create: if col in ['notes', 'tasks', 'events', 'goals'] &&
+          isMember(spaceId) &&
           request.resource.data.createdBy.id == request.auth.uid;
 
-        allow update: if isSpaceMember(spaceId) &&
-          isValidNote(request.resource.data) &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id', 'spaceId', 'createdAt']) &&
+        allow update: if col in ['notes', 'tasks', 'events', 'goals'] &&
+          isMember(spaceId) &&
           request.resource.data.createdBy.id == resource.data.createdBy.id;
-
-        allow delete: if isSpaceMember(spaceId);
-      }
-
-      // Tasks Subcollection
-      match /tasks/{taskId} {
-        allow read: if isSpaceMember(spaceId);
-
-        allow create: if isSpaceMember(spaceId) &&
-          isValidTask(request.resource.data) &&
-          request.resource.data.id == taskId &&
-          request.resource.data.spaceId == spaceId &&
-          request.resource.data.createdBy.id == request.auth.uid;
-
-        allow update: if isSpaceMember(spaceId) &&
-          isValidTask(request.resource.data) &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id', 'spaceId', 'createdAt']) &&
-          request.resource.data.createdBy.id == resource.data.createdBy.id;
-
-        allow delete: if isSpaceMember(spaceId);
-      }
-
-      // Events Subcollection
-      match /events/{eventId} {
-        allow read: if isSpaceMember(spaceId);
-
-        allow create: if isSpaceMember(spaceId) &&
-          isValidEvent(request.resource.data) &&
-          request.resource.data.id == eventId &&
-          request.resource.data.spaceId == spaceId &&
-          request.resource.data.createdBy.id == request.auth.uid;
-
-        allow update: if isSpaceMember(spaceId) &&
-          isValidEvent(request.resource.data) &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id', 'spaceId', 'createdAt']) &&
-          request.resource.data.createdBy.id == resource.data.createdBy.id;
-
-        allow delete: if isSpaceMember(spaceId);
-      }
-
-      // Goals Subcollection
-      match /goals/{goalId} {
-        allow read: if isSpaceMember(spaceId);
-
-        allow create: if isSpaceMember(spaceId) &&
-          isValidGoal(request.resource.data) &&
-          request.resource.data.id == goalId &&
-          request.resource.data.spaceId == spaceId &&
-          request.resource.data.createdBy.id == request.auth.uid;
-
-        allow update: if isSpaceMember(spaceId) &&
-          isValidGoal(request.resource.data) &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id', 'spaceId', 'createdAt']) &&
-          request.resource.data.createdBy.id == resource.data.createdBy.id;
-
-        allow delete: if isSpaceMember(spaceId);
       }
     }
 
-    // ===============================================================
-    // Default Deny Rule for All Other Collections
-    // ===============================================================
     match /{document=**} {
       allow read, write: if false;
     }
   }
 }
-

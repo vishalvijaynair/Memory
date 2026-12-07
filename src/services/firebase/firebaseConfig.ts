@@ -1,7 +1,12 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
-import { initializeAuth, getReactNativePersistence, getAuth, Auth } from 'firebase/auth';
-import { getFirestore, Firestore } from 'firebase/firestore';
-import ReactNativeAsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  initializeAuth,
+  getReactNativePersistence,
+  getAuth,
+  Auth,
+} from 'firebase/auth';
+import { initializeFirestore, getFirestore, Firestore } from 'firebase/firestore';
+import AsyncStorage, { createAsyncStorage } from '@react-native-async-storage/async-storage';
 import {
   FIREBASE_API_KEY,
   FIREBASE_AUTH_DOMAIN,
@@ -11,15 +16,6 @@ import {
   FIREBASE_APP_ID,
 } from '@env';
 
-/**
- * Firebase Configuration for Memory App.
- *
- * Credentials are read safely from `.env` (which is git-ignored).
- * To connect to your real Firebase project:
- * 1. Open `.env` (or copy from `.env.example`).
- * 2. Paste your project credentials.
- * 3. Re-run or restart Metro with `npx react-native start --reset-cache`.
- */
 export const FIREBASE_CONFIG = {
   apiKey: FIREBASE_API_KEY || 'PLACEHOLDER_FIREBASE_API_KEY',
   authDomain: FIREBASE_AUTH_DOMAIN || 'memory-app-placeholder.firebaseapp.com',
@@ -33,6 +29,7 @@ export const isFirebaseConfigured = (): boolean => {
   return (
     Boolean(FIREBASE_CONFIG.apiKey) &&
     FIREBASE_CONFIG.apiKey !== 'PLACEHOLDER_FIREBASE_API_KEY' &&
+    Boolean(FIREBASE_CONFIG.projectId) &&
     FIREBASE_CONFIG.projectId !== 'memory-app-placeholder'
   );
 };
@@ -40,23 +37,60 @@ export const isFirebaseConfigured = (): boolean => {
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let db: Firestore | null = null;
+let initError: string | null = null;
 
 try {
   if (isFirebaseConfigured()) {
-    if (getApps().length === 0) {
-      app = initializeApp(FIREBASE_CONFIG);
-      auth = initializeAuth(app, {
-        persistence: getReactNativePersistence(ReactNativeAsyncStorage),
-      });
-      db = getFirestore(app);
-    } else {
-      app = getApp();
-      auth = getAuth(app);
-      db = getFirestore(app);
+    const isNewApp = getApps().length === 0;
+    app = isNewApp ? initializeApp(FIREBASE_CONFIG) : getApp();
+
+    // Initialize Auth with AsyncStorage v3 persistence (and safe fallback if already initialized or bundled without RN persistence)
+    try {
+      const authStorage =
+        typeof createAsyncStorage === 'function'
+          ? createAsyncStorage('firebase_auth')
+          : AsyncStorage;
+
+      if (isNewApp && typeof getReactNativePersistence === 'function') {
+        auth = initializeAuth(app, {
+          persistence: getReactNativePersistence(authStorage),
+        });
+      } else {
+        auth = getAuth(app);
+      }
+    } catch (authErr: any) {
+      // Fast Refresh or non-RN bundle fallback
+      try {
+        auth = getAuth(app);
+      } catch {
+        initError = authErr?.message || 'Firebase Auth failed to initialize';
+        console.warn('[Firebase] Auth init error:', authErr);
+      }
+    }
+
+    // Initialize Firestore with ignoreUndefinedProperties so optional fields never crash writes
+    try {
+      if (isNewApp) {
+        db = initializeFirestore(app, {
+          ignoreUndefinedProperties: true,
+        });
+      } else {
+        db = getFirestore(app);
+      }
+    } catch (dbErr: any) {
+      try {
+        db = getFirestore(app);
+      } catch {
+        initError = dbErr?.message || 'Firestore failed to initialize';
+        console.warn('[Firebase] Firestore init error:', dbErr);
+      }
     }
   }
-} catch (error) {
-  console.warn('[Firebase] Initialization error or running in offline mode:', error);
+} catch (error: any) {
+  initError = error?.message || 'Firebase initialization failed';
+  console.warn('[Firebase] Initialization error:', error);
 }
+
+export const getFirebaseInitError = (): string | null => initError;
 
 export { app, auth, db };

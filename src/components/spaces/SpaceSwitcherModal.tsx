@@ -26,6 +26,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
     spaces,
     activeSpaceId,
     activeSpace,
+    firebaseStatus,
     isVaultUnlocked,
     vaultSettings,
     switchSpace,
@@ -33,6 +34,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
     openPinSetup,
     openPinChange,
     deleteCircle,
+    retryFirebaseAuth,
   } = useSpaces();
 
   const [createCircleVisible, setCreateCircleVisible] = useState(false);
@@ -53,7 +55,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
 
   const handleShareInviteCode = (circleName: string, code: string) => {
     Share.share({
-      message: `Join my "${circleName}" shared memory circle on Memory! Use invite code: ${code}`,
+      message: `Join my encrypted "${circleName}" circle on Memory!\nInvite Code: ${code}\n(Ask me for the Circle Password separately to unlock.)`,
     });
   };
 
@@ -193,7 +195,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
 
             {/* SHARED CIRCLES SECTION */}
             <View style={styles.sharedSectionHeader}>
-              <Text style={styles.sectionHeading}>SHARED CIRCLES (FRIENDS & FAMILY)</Text>
+              <Text style={styles.sectionHeading}>SHARED CIRCLES (E2EE)</Text>
               <TouchableOpacity
                 style={styles.addCircleHeaderBtn}
                 onPress={() => setCreateCircleVisible(true)}
@@ -201,6 +203,28 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
                 <Text style={styles.addCircleHeaderBtnText}>+ New Circle</Text>
               </TouchableOpacity>
             </View>
+
+            {/* Live Cloud Sync Diagnostic Pill */}
+            <TouchableOpacity
+              style={[
+                styles.cloudStatusPill,
+                firebaseStatus.error || !firebaseStatus.uid
+                  ? styles.cloudStatusError
+                  : styles.cloudStatusOk,
+              ]}
+              activeOpacity={0.75}
+              onPress={retryFirebaseAuth}
+            >
+              <Text style={styles.cloudStatusText}>
+                {!firebaseStatus.configured
+                  ? '⚪ Local Mode (Add Firebase keys to .env)'
+                  : firebaseStatus.error
+                  ? `🔴 Sync Error: ${firebaseStatus.error} (Tap to retry)`
+                  : firebaseStatus.uid
+                  ? `🟢 Cloud E2EE Connected • ID: ${firebaseStatus.uid.slice(0, 8)}...`
+                  : '🟡 Connecting to Firebase...'}
+              </Text>
+            </TouchableOpacity>
 
             {sharedCircles.length === 0 ? (
               <View style={styles.emptyCirclesCard}>
@@ -368,6 +392,26 @@ const styles = StyleSheet.create({
     color: '#60A5FA',
     fontSize: 13,
     fontWeight: '600',
+  },
+  cloudStatusPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  cloudStatusOk: {
+    backgroundColor: 'rgba(74, 222, 128, 0.08)',
+    borderColor: 'rgba(74, 222, 128, 0.3)',
+  },
+  cloudStatusError: {
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    borderColor: 'rgba(239, 68, 68, 0.35)',
+  },
+  cloudStatusText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.WHITE,
   },
   spaceCard: {
     flexDirection: 'row',

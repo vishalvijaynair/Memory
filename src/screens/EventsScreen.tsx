@@ -35,7 +35,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
-  const { activeSpace, activeSpaceId } = useSpaces();
+  const { activeSpace, activeSpaceId, currentUser } = useSpaces();
   const [events, setEvents] = useState<EventItem[]>(() => StorageService.getEventsSync() || []);
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getEventsSync());
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
@@ -64,7 +64,10 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       spaceId: eventData.spaceId || activeSpaceId,
       createdBy:
         eventData.createdBy ||
-        (activeSpace.type === 'shared' ? { id: 'user_local', name: 'You' } : undefined),
+        editingEvent?.createdBy ||
+        (activeSpace.type === 'shared'
+          ? { id: currentUser?.uid || 'user_local', name: currentUser?.displayName || 'You' }
+          : undefined),
     };
     const updated = await StorageService.saveEvent(toSave);
     setEvents(updated);

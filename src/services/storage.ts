@@ -9,8 +9,10 @@ import {
   VaultSettings,
 } from '../types';
 import { NotificationService } from './notifications';
-import { ItemsSyncService } from './firebase/itemsSyncService';
+import { ItemsSyncService, ItemType } from './firebase/itemsSyncService';
 import { AuthService } from './firebase/authService';
+import { isFirebaseConfigured } from './firebase/firebaseConfig';
+import { CircleCrypto } from './crypto/circleCrypto';
 
 const STORAGE_KEYS = {
   NOTES: '@memory_notes',
@@ -34,38 +36,7 @@ export const DEFAULT_PERSONAL_SPACE: Space = {
   createdAt: 1700000000000,
 };
 
-export const DEFAULT_SPACES: Space[] = [
-  DEFAULT_PERSONAL_SPACE,
-  {
-    id: 'circle_family',
-    name: 'Family Circle',
-    type: 'shared',
-    icon: '👨‍👩‍👧',
-    color: '#60A5FA',
-    description: 'Shared family memories, milestones & notes',
-    inviteCode: 'FAM-2026',
-    members: [
-      { id: 'user_local', name: 'You', isOwner: true, avatarColor: '#4ADE80' },
-      { id: 'member_mom', name: 'Mom', isOwner: false, avatarColor: '#F472B6' },
-      { id: 'member_dad', name: 'Dad', isOwner: false, avatarColor: '#60A5FA' },
-    ],
-    createdAt: 1700000001000,
-  },
-  {
-    id: 'circle_friends',
-    name: 'Close Friends',
-    type: 'shared',
-    icon: '👥',
-    color: '#F59E0B',
-    description: 'Hangouts, trip goals & shared wishlists',
-    inviteCode: 'FRN-7812',
-    members: [
-      { id: 'user_local', name: 'You', isOwner: true, avatarColor: '#4ADE80' },
-      { id: 'member_alex', name: 'Alex', isOwner: false, avatarColor: '#A78BFA' },
-    ],
-    createdAt: 1700000002000,
-  },
-];
+export const DEFAULT_SPACES: Space[] = [DEFAULT_PERSONAL_SPACE];
 
 export const DEFAULT_VAULT_SETTINGS: VaultSettings = {
   isPinSet: false,
@@ -118,6 +89,19 @@ const ensureSpaceId = <T extends { spaceId?: string }>(item: T): T => {
     return { ...item, spaceId: 'personal' };
   }
   return item;
+};
+
+const syncSharedItem = async <T extends { id: string; spaceId?: string; createdAt?: number }>(
+  collectionName: ItemType,
+  item: T
+): Promise<void> => {
+  if (!item.spaceId || item.spaceId === 'personal') return;
+  try {
+    const user = await AuthService.ensureAuthenticated();
+    await ItemsSyncService.syncSaveItem(item.spaceId, collectionName, item, user);
+  } catch (err) {
+    console.warn(`[StorageService] Failed syncing ${collectionName} to Firebase:`, err);
+  }
 };
 
 export const StorageService = {
@@ -327,13 +311,7 @@ export const StorageService = {
       await AsyncStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(updated));
       this.notifyListeners();
 
-      if (note.spaceId && note.spaceId !== 'personal') {
-        AuthService.getCurrentUser().then((user) => {
-          if (user) {
-            ItemsSyncService.syncSaveItem(note.spaceId!, 'notes', note, user);
-          }
-        });
-      }
+      syncSharedItem('notes', note);
 
       return updated;
     } catch (e) {
@@ -402,13 +380,7 @@ export const StorageService = {
       // Schedule or update notification alert
       NotificationService.scheduleTask(task);
 
-      if (task.spaceId && task.spaceId !== 'personal') {
-        AuthService.getCurrentUser().then((user) => {
-          if (user) {
-            ItemsSyncService.syncSaveItem(task.spaceId!, 'tasks', task, user);
-          }
-        });
-      }
+      syncSharedItem('tasks', task);
 
       return updated;
     } catch (e) {
@@ -439,13 +411,7 @@ export const StorageService = {
           NotificationService.scheduleTask(toggledTask);
         }
 
-        if (toggledTask.spaceId && toggledTask.spaceId !== 'personal') {
-          AuthService.getCurrentUser().then((user) => {
-            if (user) {
-              ItemsSyncService.syncSaveItem(toggledTask!.spaceId!, 'tasks', toggledTask!, user);
-            }
-          });
-        }
+        syncSharedItem('tasks', toggledTask);
       }
 
       return updated;
@@ -518,13 +484,7 @@ export const StorageService = {
       // Schedule or update notification alert
       NotificationService.scheduleEvent(event);
 
-      if (event.spaceId && event.spaceId !== 'personal') {
-        AuthService.getCurrentUser().then((user) => {
-          if (user) {
-            ItemsSyncService.syncSaveItem(event.spaceId!, 'events', event, user);
-          }
-        });
-      }
+      syncSharedItem('events', event);
 
       return updated;
     } catch (e) {
@@ -593,13 +553,7 @@ export const StorageService = {
       await AsyncStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(updated));
       this.notifyListeners();
 
-      if (goal.spaceId && goal.spaceId !== 'personal') {
-        AuthService.getCurrentUser().then((user) => {
-          if (user) {
-            ItemsSyncService.syncSaveItem(goal.spaceId!, 'goals', goal, user);
-          }
-        });
-      }
+      syncSharedItem('goals', goal);
 
       return updated;
     } catch (e) {
@@ -619,12 +573,8 @@ export const StorageService = {
       this.notifyListeners();
 
       const targetGoal = updated.find((g) => g.id === id);
-      if (targetGoal?.spaceId && targetGoal.spaceId !== 'personal') {
-        AuthService.getCurrentUser().then((user) => {
-          if (user) {
-            ItemsSyncService.syncSaveItem(targetGoal.spaceId!, 'goals', targetGoal, user);
-          }
-        });
+      if (targetGoal) {
+        syncSharedItem('goals', targetGoal);
       }
 
       return updated;
@@ -681,9 +631,22 @@ export const StorageService = {
       const data = await AsyncStorage.getItem(STORAGE_KEYS.SPACES);
       if (data) {
         const parsed: Space[] = JSON.parse(data);
-        const hasPersonal = parsed.some((s) => s.id === 'personal');
-        const list = hasPersonal ? parsed : [DEFAULT_PERSONAL_SPACE, ...parsed];
+        // Strip legacy unconfigured demo circles (`circle_family`, `circle_friends` with fake `user_local`)
+        const cleaned = parsed.filter((s) => {
+          if (
+            (s.id === 'circle_family' || s.id === 'circle_friends') &&
+            s.members?.some((m) => m.id === 'user_local')
+          ) {
+            return false;
+          }
+          return true;
+        });
+        const hasPersonal = cleaned.some((s) => s.id === 'personal');
+        const list = hasPersonal ? cleaned : [DEFAULT_PERSONAL_SPACE, ...cleaned];
         spacesCache = list;
+        if (list.length !== parsed.length) {
+          await AsyncStorage.setItem(STORAGE_KEYS.SPACES, JSON.stringify(list));
+        }
         return list;
       }
       spacesCache = DEFAULT_SPACES;
@@ -712,11 +675,16 @@ export const StorageService = {
     icon: string;
     color: string;
     description?: string;
+    password: string;
   }): Promise<Space> {
     const spaces = await this.getSpaces();
     const id = `circle_${Date.now()}`;
-    const codeRand = Math.floor(1000 + Math.random() * 9000);
-    const inviteCode = `${spaceData.name.replace(/[^a-zA-Z]/g, '').substring(0, 3).toUpperCase() || 'CIR'}-${codeRand}`;
+    const inviteCode = CircleCrypto.generateInviteCode();
+    const { joinSalt, joinPasswordHash } = CircleCrypto.createPasswordVerifier(spaceData.password);
+    const encryptionSalt = CircleCrypto.createEncryptionSalt();
+    const masterKey = CircleCrypto.deriveEncryptionKey(spaceData.password, encryptionSalt);
+    await CircleCrypto.saveCircleKey(id, masterKey);
+
     const newSpace: Space = {
       id,
       name: spaceData.name,
@@ -725,6 +693,10 @@ export const StorageService = {
       color: spaceData.color,
       description: spaceData.description,
       inviteCode,
+      joinSalt,
+      joinPasswordHash,
+      encryptionSalt,
+      isEncrypted: true,
       members: [
         { id: 'user_local', name: 'You', isOwner: true, avatarColor: spaceData.color },
       ],
@@ -735,30 +707,27 @@ export const StorageService = {
     return newSpace;
   },
 
-  async joinSpaceWithCode(code: string): Promise<Space | null> {
-    const cleanCode = code.trim().toUpperCase();
+  async joinSpaceWithCode(code: string, password: string): Promise<Space | null> {
+    if (isFirebaseConfigured()) {
+      return null;
+    }
+    const cleanCode = CircleCrypto.normalizeInviteCode(code);
     const spaces = await this.getSpaces();
     const existing = spaces.find((s) => s.inviteCode === cleanCode);
-    if (existing) {
-      return existing;
+    if (!existing) {
+      throw new Error('No circle found with that invite code.');
     }
-    // Simulate joining a shared circle from invite code
-    const newCircle: Space = {
-      id: `circle_${Date.now()}`,
-      name: `Circle ${cleanCode}`,
-      type: 'shared',
-      icon: '🤝',
-      color: '#38BDF8',
-      description: `Joined via code ${cleanCode}`,
-      inviteCode: cleanCode,
-      members: [
-        { id: 'member_inviter', name: 'Partner', isOwner: true, avatarColor: '#F472B6' },
-        { id: 'user_local', name: 'You', isOwner: false, avatarColor: '#38BDF8' },
-      ],
-      createdAt: Date.now(),
-    };
-    await this.saveSpaces([...spaces, newCircle]);
-    return newCircle;
+    if (existing.joinSalt && existing.joinPasswordHash) {
+      const ok = CircleCrypto.verifyCirclePassword(
+        password,
+        existing.joinSalt,
+        existing.joinPasswordHash
+      );
+      if (!ok) {
+        throw new Error('Incorrect circle password.');
+      }
+    }
+    return existing;
   },
 
   async deleteSpace(spaceId: string): Promise<Space[]> {

@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   setDoc,
+  getDoc,
   getDocs,
   query,
   where,
@@ -15,10 +16,37 @@ import {
 import { db, isFirebaseConfigured } from './firebaseConfig';
 import { Space, SpaceMember } from '../../types';
 import { UserAccount } from './authService';
+import { CircleCrypto } from '../crypto/circleCrypto';
+
+interface EncryptedSpaceMeta {
+  name: string;
+  icon: string;
+  description?: string;
+}
+
+function decryptSpaceDoc(spaceId: string, raw: Space, keyHex: string | null): Space {
+  if (raw.isEncrypted && raw.encryptedMeta && keyHex) {
+    const meta = CircleCrypto.decryptObject<EncryptedSpaceMeta>(raw.encryptedMeta, keyHex);
+    if (meta) {
+      return {
+        ...raw,
+        id: spaceId,
+        name: meta.name,
+        icon: meta.icon,
+        description: meta.description,
+      };
+    }
+  }
+  return {
+    ...raw,
+    id: spaceId,
+  };
+}
 
 export class SpacesSyncService {
   /**
-   * Creates a shared space/circle in Firestore.
+   * Creates an encrypted shared circle in Firestore protected by a high-entropy invite code and password.
+   * Circle name, icon, and description are encrypted client-side before upload.
    */
   static async createRemoteSpace(
     spaceData: {
@@ -26,156 +54,227 @@ export class SpacesSyncService {
       icon: string;
       color: string;
       description?: string;
+      password: string;
     },
     user: UserAccount
   ): Promise<Space> {
-    const spaceId = 'circle_' + Math.random().toString(36).substring(2, 9);
-    const inviteCode =
-      spaceData.name.substring(0, 3).toUpperCase().replace(/[^A-Z]/g, 'MEM') +
-      '-' +
-      Math.floor(1000 + Math.random() * 9000);
+    if (!isFirebaseConfigured() || !db) {
+      throw new Error('Firebase is not configured. Check your .env file and restart Metro.');
+    }
+
+    const spaceId = 'circle_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+    const inviteCode = CircleCrypto.generateInviteCode();
+    const now = Date.now();
+
+    const { joinSalt, joinPasswordHash } = CircleCrypto.createPasswordVerifier(spaceData.password);
+    const encryptionSalt = CircleCrypto.createEncryptionSalt();
+    const masterKeyHex = CircleCrypto.deriveEncryptionKey(spaceData.password, encryptionSalt);
+
+    // Store encryption key locally on creator's device ONLY (never uploaded to Firestore)
+    await CircleCrypto.saveCircleKey(spaceId, masterKeyHex);
+
+    const metaPayload: EncryptedSpaceMeta = {
+      name: spaceData.name.trim(),
+      icon: spaceData.icon,
+      description: spaceData.description?.trim() || undefined,
+    };
+    const encryptedMeta = CircleCrypto.encryptObject(metaPayload, masterKeyHex);
 
     const initialMember: SpaceMember = {
       id: user.uid,
-      name: user.displayName || 'Creator',
+      name: 'Owner',
       isOwner: true,
       avatarColor: spaceData.color,
     };
 
-    const newSpace: Space = {
+    // Stored in Firestore with ZERO plaintext title/description
+    const firestoreDoc = {
       id: spaceId,
-      name: spaceData.name.trim(),
-      type: 'shared',
-      icon: spaceData.icon,
+      name: 'Encrypted Circle',
+      type: 'shared' as const,
+      icon: '🔐',
       color: spaceData.color,
-      description: spaceData.description?.trim(),
       inviteCode,
+      joinSalt,
+      joinPasswordHash,
+      encryptionSalt,
+      encryptedMeta,
+      isEncrypted: true,
+      memberUids: [user.uid],
       members: [initialMember],
-      createdAt: Date.now(),
+      createdAt: now,
+      updatedAt: now,
     };
 
-    if (isFirebaseConfigured() && db) {
-      try {
-        const spaceDocRef = doc(db, 'spaces', spaceId);
-        await setDoc(spaceDocRef, {
-          ...newSpace,
-          memberUids: [user.uid],
-        });
-      } catch (error) {
-        console.warn('[SpacesSyncService] Failed creating remote space in Firestore:', error);
-      }
-    }
+    const spaceDocRef = doc(db, 'spaces', spaceId);
+    await setDoc(spaceDocRef, firestoreDoc);
 
-    return newSpace;
+    return {
+      ...firestoreDoc,
+      name: metaPayload.name,
+      icon: metaPayload.icon,
+      description: metaPayload.description,
+    };
   }
 
   /**
-   * Joins an existing shared space by invite code.
+   * Verifies BOTH invite code and circle password, derives the E2EE key locally,
+   * decrypts circle metadata, and joins the member in Firestore.
    */
   static async joinRemoteSpaceWithCode(
     code: string,
+    password: string,
     user: UserAccount
-  ): Promise<Space | null> {
-    const cleanCode = code.trim().toUpperCase();
+  ): Promise<Space> {
+    if (!isFirebaseConfigured() || !db) {
+      throw new Error('Firebase is not configured. Check your .env file and restart Metro.');
+    }
 
-    if (isFirebaseConfigured() && db) {
-      try {
-        const spacesRef = collection(db, 'spaces');
-        const q = query(spacesRef, where('inviteCode', '==', cleanCode), limit(1));
-        const snapshot = await getDocs(q);
+    const cleanCode = CircleCrypto.normalizeInviteCode(code);
+    if (!cleanCode) {
+      throw new Error('Please enter an invite code.');
+    }
+    if (!password) {
+      throw new Error('Please enter the circle password.');
+    }
 
-        if (snapshot.empty) {
-          return null;
-        }
+    const spacesRef = collection(db, 'spaces');
+    const q = query(spacesRef, where('inviteCode', '==', cleanCode), limit(1));
+    const snapshot = await getDocs(q);
 
-        const docSnap = snapshot.docs[0];
-        const remoteData = docSnap.data() as Space & { memberUids?: string[] };
+    if (snapshot.empty) {
+      throw new Error('No circle found with that invite code.');
+    }
 
-        // Check if user is already a member
-        const alreadyMember = remoteData.members?.some((m) => m.id === user.uid);
-        if (alreadyMember) {
-          return {
-            ...remoteData,
-            id: docSnap.id,
-          };
-        }
+    const docSnap = snapshot.docs[0];
+    const remoteData = docSnap.data() as Space & { memberUids?: string[] };
 
-        const newMember: SpaceMember = {
-          id: user.uid,
-          name: user.displayName || 'Friend',
-          isOwner: false,
-          avatarColor: remoteData.color || '#60A5FA',
-        };
-
-        const updatedMembers = [...(remoteData.members || []), newMember];
-
-        await updateDoc(docSnap.ref, {
-          members: updatedMembers,
-          memberUids: arrayUnion(user.uid),
-          updatedAt: Date.now(),
-        });
-
-        return {
-          ...remoteData,
-          id: docSnap.id,
-          members: updatedMembers,
-        };
-      } catch (error) {
-        console.warn('[SpacesSyncService] Failed joining space in Firestore:', error);
+    // Verify password against salted PBKDF2 verifier
+    if (remoteData.joinSalt && remoteData.joinPasswordHash) {
+      const validPassword = CircleCrypto.verifyCirclePassword(
+        password,
+        remoteData.joinSalt,
+        remoteData.joinPasswordHash
+      );
+      if (!validPassword) {
+        throw new Error('Incorrect circle password.');
       }
     }
 
-    return null;
+    // Derive and persist encryption key locally
+    let masterKeyHex: string | null = null;
+    if (remoteData.encryptionSalt) {
+      masterKeyHex = CircleCrypto.deriveEncryptionKey(password, remoteData.encryptionSalt);
+      await CircleCrypto.saveCircleKey(docSnap.id, masterKeyHex);
+    }
+
+    const alreadyMember = remoteData.memberUids?.includes(user.uid);
+    if (!alreadyMember) {
+      const newMember: SpaceMember = {
+        id: user.uid,
+        name: 'Member',
+        isOwner: false,
+        avatarColor: remoteData.color || '#60A5FA',
+      };
+
+      const updatedMembers = [...(remoteData.members || []), newMember];
+      await updateDoc(docSnap.ref, {
+        members: updatedMembers,
+        memberUids: arrayUnion(user.uid),
+        updatedAt: Date.now(),
+      });
+      remoteData.members = updatedMembers;
+    }
+
+    return decryptSpaceDoc(docSnap.id, remoteData, masterKeyHex);
   }
 
   /**
-   * Subscribes to real-time updates for all shared spaces the user is part of.
+   * Unlocks an already-joined circle whose key is missing from local storage.
+   */
+  static async unlockCircleWithPassword(space: Space, password: string): Promise<Space> {
+    if (space.joinSalt && space.joinPasswordHash) {
+      const ok = CircleCrypto.verifyCirclePassword(
+        password,
+        space.joinSalt,
+        space.joinPasswordHash
+      );
+      if (!ok) {
+        throw new Error('Incorrect circle password.');
+      }
+    }
+    if (!space.encryptionSalt) return space;
+
+    const keyHex = CircleCrypto.deriveEncryptionKey(password, space.encryptionSalt);
+    await CircleCrypto.saveCircleKey(space.id, keyHex);
+    return decryptSpaceDoc(space.id, space, keyHex);
+  }
+
+  /**
+   * Subscribes to real-time updates for all shared spaces the user belongs to,
+   * decrypting circle metadata locally with each space's stored key.
    */
   static subscribeToUserSpaces(
     user: UserAccount,
-    onUpdate: (spaces: Space[]) => void
+    onUpdate: (spaces: Space[]) => void,
+    onError?: (err: Error) => void
   ): Unsubscribe {
-    if (isFirebaseConfigured() && db) {
-      try {
-        const spacesRef = collection(db, 'spaces');
-        const q = query(spacesRef, where('memberUids', 'array-contains', user.uid));
-
-        return onSnapshot(
-          q,
-          (snapshot) => {
-            const list: Space[] = [];
-            snapshot.forEach((d) => {
-              const data = d.data() as Space;
-              list.push({
-                ...data,
-                id: d.id,
-              });
-            });
-            onUpdate(list);
-          },
-          (error) => {
-            console.warn('[SpacesSyncService] Realtime listener error:', error);
-          }
-        );
-      } catch (err) {
-        console.warn('[SpacesSyncService] Realtime subscription init error:', err);
-      }
+    if (!isFirebaseConfigured() || !db) {
+      return () => {};
     }
 
-    return () => {};
+    try {
+      const spacesRef = collection(db, 'spaces');
+      const q = query(spacesRef, where('memberUids', 'array-contains', user.uid));
+
+      return onSnapshot(
+        q,
+        async (snapshot) => {
+          const keyring = await CircleCrypto.loadKeyring();
+          const list: Space[] = [];
+          snapshot.forEach((d) => {
+            const data = d.data() as Space;
+            const keyHex = keyring[d.id] || null;
+            list.push(decryptSpaceDoc(d.id, data, keyHex));
+          });
+          onUpdate(list);
+        },
+        (error) => {
+          console.warn('[SpacesSyncService] Realtime listener error:', error);
+          onError?.(error);
+        }
+      );
+    } catch (err: any) {
+      console.warn('[SpacesSyncService] Realtime subscription init error:', err);
+      onError?.(err);
+      return () => {};
+    }
   }
 
   /**
-   * Deletes or leaves a remote space.
+   * Owner deletes the circle; non-owner member leaves the circle.
    */
-  static async deleteRemoteSpace(spaceId: string, _user: UserAccount): Promise<void> {
+  static async deleteRemoteSpace(spaceId: string, user: UserAccount): Promise<void> {
+    await CircleCrypto.removeCircleKey(spaceId);
     if (!isFirebaseConfigured() || !db) return;
 
-    try {
-      const spaceDocRef = doc(db, 'spaces', spaceId);
+    const spaceDocRef = doc(db, 'spaces', spaceId);
+    const snap = await getDoc(spaceDocRef);
+    if (!snap.exists()) return;
+
+    const data = snap.data() as Space & { memberUids?: string[] };
+    const isOwner = data.memberUids?.[0] === user.uid;
+
+    if (isOwner) {
       await deleteDoc(spaceDocRef);
-    } catch (error) {
-      console.warn('[SpacesSyncService] Error deleting remote space:', error);
+    } else {
+      const nextMemberUids = (data.memberUids || []).filter((uid) => uid !== user.uid);
+      const nextMembers = (data.members || []).filter((m) => m.id !== user.uid);
+      await updateDoc(spaceDocRef, {
+        memberUids: nextMemberUids,
+        members: nextMembers,
+        updatedAt: Date.now(),
+      });
     }
   }
 }

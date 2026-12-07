@@ -8,7 +8,7 @@ import {
   User as FirebaseUser,
 } from 'firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { auth, isFirebaseConfigured } from './firebaseConfig';
+import { auth, isFirebaseConfigured, getFirebaseInitError } from './firebaseConfig';
 
 const LOCAL_USER_STORAGE_KEY = '@memory_local_user_profile';
 
@@ -30,17 +30,30 @@ const formatFirebaseUser = (user: FirebaseUser): UserAccount => ({
 
 export class AuthService {
   private static cachedUser: UserAccount | null = null;
+  private static authPromise: Promise<UserAccount> | null = null;
+  private static lastAuthError: string | null = null;
+
+  static getLastAuthError(): string | null {
+    return this.lastAuthError || getFirebaseInitError();
+  }
 
   /**
-   * Returns the currently signed-in user, or loads the persisted local profile.
+   * Returns the active authenticated user.
+   * When Firebase is configured, strictly uses real Firebase Auth (`auth.currentUser`)
+   * instead of stale local-only mock profiles.
    */
   static async getCurrentUser(): Promise<UserAccount | null> {
-    if (this.cachedUser) return this.cachedUser;
-
-    if (isFirebaseConfigured() && auth?.currentUser) {
-      this.cachedUser = formatFirebaseUser(auth.currentUser);
-      return this.cachedUser;
+    if (isFirebaseConfigured()) {
+      if (!auth) return null;
+      await auth.authStateReady();
+      if (auth.currentUser) {
+        this.cachedUser = formatFirebaseUser(auth.currentUser);
+        return this.cachedUser;
+      }
+      return null;
     }
+
+    if (this.cachedUser) return this.cachedUser;
 
     try {
       const raw = await AsyncStorage.getItem(LOCAL_USER_STORAGE_KEY);
@@ -56,25 +69,57 @@ export class AuthService {
   }
 
   /**
-   * Ensures the user has an active identity (either via Firebase Anonymous Auth or persistent local profile).
+   * Ensures the user has an active Firebase identity (signing in anonymously if needed).
+   * Deduplicates concurrent calls on app startup.
    */
   static async ensureAuthenticated(): Promise<UserAccount> {
-    const existing = await this.getCurrentUser();
-    if (existing) return existing;
+    if (this.authPromise) {
+      return this.authPromise;
+    }
 
-    if (isFirebaseConfigured() && auth) {
+    this.authPromise = this._ensureAuthenticatedInternal().finally(() => {
+      this.authPromise = null;
+    });
+
+    return this.authPromise;
+  }
+
+  private static async _ensureAuthenticatedInternal(): Promise<UserAccount> {
+    if (isFirebaseConfigured()) {
+      if (!auth) {
+        const errMsg = getFirebaseInitError() || 'Firebase Auth not initialized';
+        this.lastAuthError = errMsg;
+        throw new Error(errMsg);
+      }
+
+      await auth.authStateReady();
+
+      if (auth.currentUser) {
+        this.lastAuthError = null;
+        const formatted = formatFirebaseUser(auth.currentUser);
+        this.cachedUser = formatted;
+        await AsyncStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(formatted));
+        return formatted;
+      }
+
       try {
         const cred = await signInAnonymously(auth);
+        this.lastAuthError = null;
         const formatted = formatFirebaseUser(cred.user);
         this.cachedUser = formatted;
         await AsyncStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(formatted));
         return formatted;
-      } catch (error) {
-        console.warn('[AuthService] Firebase anonymous sign in failed, falling back to local profile:', error);
+      } catch (error: any) {
+        this.lastAuthError = error?.message || 'Anonymous sign-in failed';
+        console.warn('[AuthService] Firebase anonymous sign-in failed:', error);
+        throw error;
       }
     }
 
-    // Offline / Mock / Local Profile fallback
+    // Offline / Unconfigured fallback only when `.env` does not contain Firebase credentials
+    const existingLocal = await this.getCurrentUser();
+    if (existingLocal) return existingLocal;
+
     const localUid = 'usr_' + Math.random().toString(36).substring(2, 10);
     const mockUser: UserAccount = {
       uid: localUid,
@@ -97,11 +142,7 @@ export class AuthService {
     if (!cleanName) return;
 
     if (isFirebaseConfigured() && auth?.currentUser) {
-      try {
-        await updateProfile(auth.currentUser, { displayName: cleanName });
-      } catch (err) {
-        console.warn('[AuthService] Failed updating Firebase profile:', err);
-      }
+      await updateProfile(auth.currentUser, { displayName: cleanName });
     }
 
     const current = (await this.getCurrentUser()) || (await this.ensureAuthenticated());
@@ -115,10 +156,11 @@ export class AuthService {
    */
   static async signInWithEmail(email: string, pass: string): Promise<UserAccount> {
     if (!isFirebaseConfigured() || !auth) {
-      throw new Error('Firebase credentials are not configured yet. Set your API key in firebaseConfig.ts');
+      throw new Error('Firebase credentials are not configured in .env');
     }
 
     const cred = await signInWithEmailAndPassword(auth, email.trim(), pass);
+    this.lastAuthError = null;
     const formatted = formatFirebaseUser(cred.user);
     this.cachedUser = formatted;
     await AsyncStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(formatted));
@@ -128,15 +170,20 @@ export class AuthService {
   /**
    * Register with email and password.
    */
-  static async signUpWithEmail(email: string, pass: string, displayName?: string): Promise<UserAccount> {
+  static async signUpWithEmail(
+    email: string,
+    pass: string,
+    displayName?: string
+  ): Promise<UserAccount> {
     if (!isFirebaseConfigured() || !auth) {
-      throw new Error('Firebase credentials are not configured yet. Set your API key in firebaseConfig.ts');
+      throw new Error('Firebase credentials are not configured in .env');
     }
 
     const cred = await createUserWithEmailAndPassword(auth, email.trim(), pass);
     if (displayName) {
       await updateProfile(cred.user, { displayName: displayName.trim() });
     }
+    this.lastAuthError = null;
     const formatted = formatFirebaseUser(cred.user);
     this.cachedUser = formatted;
     await AsyncStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(formatted));
@@ -161,6 +208,7 @@ export class AuthService {
     if (isFirebaseConfigured() && auth) {
       return onAuthStateChanged(auth, (fbUser) => {
         if (fbUser) {
+          this.lastAuthError = null;
           const user = formatFirebaseUser(fbUser);
           this.cachedUser = user;
           callback(user);
@@ -171,9 +219,7 @@ export class AuthService {
       });
     }
 
-    // In mock/local mode, fire once with cached or local profile
     this.getCurrentUser().then(callback);
     return () => {};
   }
 }
-

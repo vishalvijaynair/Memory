@@ -40,17 +40,26 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
   const [tab, setTab] = useState<'create' | 'join'>('create');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [createPassword, setCreatePassword] = useState('');
+  const [showCreatePass, setShowCreatePass] = useState(false);
   const [selectedEmoji, setSelectedEmoji] = useState('👨‍👩‍👧');
   const [selectedColor, setSelectedColor] = useState(COLOR_OPTIONS[0]);
+
   const [inviteCode, setInviteCode] = useState('');
+  const [joinPassword, setJoinPassword] = useState('');
+  const [showJoinPass, setShowJoinPass] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const resetForm = () => {
     setName('');
     setDescription('');
+    setCreatePassword('');
+    setShowCreatePass(false);
     setSelectedEmoji('👨‍👩‍👧');
     setSelectedColor(COLOR_OPTIONS[0]);
     setInviteCode('');
+    setJoinPassword('');
+    setShowJoinPass(false);
     setLoading(false);
   };
 
@@ -64,17 +73,30 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
       Alert.alert('Required', 'Please enter a name for your circle.');
       return;
     }
+    if (createPassword.trim().length < 6) {
+      Alert.alert(
+        'Weak Password',
+        'Please set a Circle Password of at least 6 characters. It encrypts all circle memories end-to-end.'
+      );
+      return;
+    }
+
     setLoading(true);
     try {
-      await createCircle({
+      const created = await createCircle({
         name: name.trim(),
         icon: selectedEmoji,
         color: selectedColor,
         description: description.trim() || undefined,
+        password: createPassword,
       });
+      Alert.alert(
+        'Encrypted Circle Created 🔐',
+        `Invite Code: ${created.inviteCode}\n\nShare BOTH this Invite Code and your Circle Password privately with friends or family to let them join.`
+      );
       handleClose();
-    } catch {
-      Alert.alert('Error', 'Failed to create circle.');
+    } catch (error: any) {
+      Alert.alert('Creation Failed', error?.message || 'Failed to create circle.');
     } finally {
       setLoading(false);
     }
@@ -82,20 +104,20 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
 
   const handleJoin = async () => {
     if (!inviteCode.trim()) {
-      Alert.alert('Required', 'Please enter an invite code.');
+      Alert.alert('Required', 'Please enter the invite code.');
+      return;
+    }
+    if (!joinPassword) {
+      Alert.alert('Required', 'Please enter the circle password.');
       return;
     }
     setLoading(true);
     try {
-      const circle = await joinCircleWithCode(inviteCode.trim());
-      if (circle) {
-        Alert.alert('Success', `You joined "${circle.name}"!`);
-        handleClose();
-      } else {
-        Alert.alert('Error', 'Could not find a circle with that invite code.');
-      }
-    } catch {
-      Alert.alert('Error', 'Failed to join circle.');
+      const circle = await joinCircleWithCode(inviteCode.trim(), joinPassword);
+      Alert.alert('Joined Circle 🔓', `You unlocked and joined "${circle.name}"!`);
+      handleClose();
+    } catch (error: any) {
+      Alert.alert('Could Not Join', error?.message || 'Failed to join circle.');
     } finally {
       setLoading(false);
     }
@@ -157,7 +179,7 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
                   >
                     <Text style={styles.previewEmoji}>{selectedEmoji}</Text>
                   </View>
-                  <Text style={styles.previewLabel}>Choose an icon & color below</Text>
+                  <Text style={styles.previewLabel}>End-to-End Encrypted Shared Space</Text>
                 </View>
 
                 {/* Name */}
@@ -170,6 +192,30 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
                   onChangeText={setName}
                   autoCapitalize="words"
                 />
+
+                {/* Circle Password */}
+                <Text style={styles.label}>Circle Password * (min 6 chars)</Text>
+                <View style={styles.passwordRow}>
+                  <TextInput
+                    style={[styles.input, styles.passwordInput]}
+                    placeholder="Password required for members to join & decrypt"
+                    placeholderTextColor={colors.TEXT_MUTED}
+                    value={createPassword}
+                    onChangeText={setCreatePassword}
+                    secureTextEntry={!showCreatePass}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                  <TouchableOpacity
+                    style={styles.eyeBtn}
+                    onPress={() => setShowCreatePass((v) => !v)}
+                  >
+                    <Text style={styles.eyeText}>{showCreatePass ? 'Hide' : 'Show'}</Text>
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.hintText}>
+                  🔐 Data is encrypted on your device with this password before syncing. Even the database owner cannot read it in plain text.
+                </Text>
 
                 {/* Description */}
                 <Text style={styles.label}>Purpose / Description (Optional)</Text>
@@ -227,24 +273,24 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
                   disabled={loading}
                 >
                   <Text style={styles.primaryBtnText}>
-                    {loading ? 'Creating...' : 'Create Circle'}
+                    {loading ? 'Encrypting & Creating...' : 'Create Encrypted Circle'}
                   </Text>
                 </TouchableOpacity>
               </View>
             ) : (
               <View style={styles.formContainer}>
                 <View style={styles.joinHero}>
-                  <Text style={styles.joinHeroIcon}>🔑</Text>
+                  <Text style={styles.joinHeroIcon}>🔐</Text>
                   <Text style={styles.joinHeroTitle}>Join a Shared Circle</Text>
                   <Text style={styles.joinHeroDesc}>
-                    Enter the invite code shared by your friend or family member (e.g. FAM-2026 or FRN-7812).
+                    Enter both the Invite Code and Circle Password shared by the creator to unlock and decrypt shared memories.
                   </Text>
                 </View>
 
-                <Text style={styles.label}>Invite Code</Text>
+                <Text style={styles.label}>Invite Code *</Text>
                 <TextInput
                   style={[styles.input, styles.codeInput]}
-                  placeholder="e.g. FAM-2026"
+                  placeholder="XXXX-XXXX"
                   placeholderTextColor={colors.TEXT_MUTED}
                   value={inviteCode}
                   onChangeText={setInviteCode}
@@ -252,13 +298,33 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
                   autoCorrect={false}
                 />
 
+                <Text style={styles.label}>Circle Password *</Text>
+                <View style={styles.passwordRow}>
+                  <TextInput
+                    style={[styles.input, styles.passwordInput]}
+                    placeholder="Enter circle password"
+                    placeholderTextColor={colors.TEXT_MUTED}
+                    value={joinPassword}
+                    onChangeText={setJoinPassword}
+                    secureTextEntry={!showJoinPass}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                  <TouchableOpacity
+                    style={styles.eyeBtn}
+                    onPress={() => setShowJoinPass((v) => !v)}
+                  >
+                    <Text style={styles.eyeText}>{showJoinPass ? 'Hide' : 'Show'}</Text>
+                  </TouchableOpacity>
+                </View>
+
                 <TouchableOpacity
                   style={[styles.primaryBtn, loading && { opacity: 0.6 }]}
                   onPress={handleJoin}
                   disabled={loading}
                 >
                   <Text style={styles.primaryBtnText}>
-                    {loading ? 'Joining...' : 'Join Circle'}
+                    {loading ? 'Verifying & Unlocking...' : 'Verify & Join Circle'}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -353,7 +419,8 @@ const styles = StyleSheet.create({
   },
   previewLabel: {
     fontSize: 12,
-    color: colors.TEXT_MUTED,
+    color: '#4ADE80',
+    fontWeight: '600',
   },
   label: {
     fontSize: 13,
@@ -371,6 +438,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
+  },
+  passwordRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  passwordInput: {
+    flex: 1,
+  },
+  eyeBtn: {
+    backgroundColor: colors.CANCEL_BUTTON_BG,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.BORDER_SUBTLE,
+  },
+  eyeText: {
+    color: colors.TEXT_MUTED,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  hintText: {
+    fontSize: 11,
+    color: colors.TEXT_MUTED,
+    marginTop: 6,
+    lineHeight: 16,
   },
   textArea: {
     minHeight: 56,
@@ -452,4 +546,3 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
   },
 });
-

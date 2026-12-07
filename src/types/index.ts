@@ -16,7 +16,13 @@ export interface Space {
   description?: string;
   members?: SpaceMember[];
   inviteCode?: string;
+  joinSalt?: string;
+  joinPasswordHash?: string;
+  encryptionSalt?: string;
+  encryptedMeta?: string;
+  isEncrypted?: boolean;
   createdAt: number;
+  updatedAt?: number;
 }
 
 export interface AuthorInfo {
@@ -84,6 +90,7 @@ export interface GoalItem {
   title: string;
   description?: string;
   targetDate?: string;
+  progress?: number;
   spaceId?: string;
   createdBy?: AuthorInfo;
   contributors?: GoalContributor[];

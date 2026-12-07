@@ -8,14 +8,22 @@ import {
   DEFAULT_VAULT_SETTINGS,
 } from '../services/storage';
 import { AuthService, UserAccount } from '../services/firebase/authService';
+import { isFirebaseConfigured } from '../services/firebase/firebaseConfig';
 import { SpacesSyncService } from '../services/firebase/spacesSyncService';
 import { ItemsSyncService } from '../services/firebase/itemsSyncService';
+
+export interface FirebaseConnectionStatus {
+  configured: boolean;
+  uid: string | null;
+  error: string | null;
+}
 
 interface SpacesContextType {
   spaces: Space[];
   activeSpaceId: string;
   activeSpace: Space;
   currentUser: UserAccount | null;
+  firebaseStatus: FirebaseConnectionStatus;
   isVaultUnlocked: boolean;
   vaultSettings: VaultSettings;
   isPinModalVisible: boolean;
@@ -31,11 +39,18 @@ interface SpacesContextType {
   handleUnlockSuccess: () => void;
   setPin: (pin: string, question?: string, answer?: string) => Promise<boolean>;
   removePin: () => Promise<boolean>;
-  createCircle: (data: { name: string; icon: string; color: string; description?: string }) => Promise<Space>;
-  joinCircleWithCode: (code: string) => Promise<Space | null>;
+  createCircle: (data: {
+    name: string;
+    icon: string;
+    color: string;
+    description?: string;
+    password: string;
+  }) => Promise<Space>;
+  joinCircleWithCode: (code: string, password: string) => Promise<Space>;
   deleteCircle: (spaceId: string) => Promise<void>;
   refreshSpaces: () => Promise<void>;
   refreshVaultSettings: () => Promise<void>;
+  retryFirebaseAuth: () => Promise<void>;
 }
 
 const SpacesContext = createContext<SpacesContextType | undefined>(undefined);
@@ -44,8 +59,13 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [spaces, setSpaces] = useState<Space[]>(() => StorageService.getSpacesSync() || DEFAULT_SPACES);
   const [activeSpaceId, setActiveSpaceId] = useState<string>('personal');
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
-  const [vaultSettings, setVaultSettings] = useState<VaultSettings>(() => StorageService.getVaultSettingsSync() || DEFAULT_VAULT_SETTINGS);
-  const [isVaultUnlocked, setIsVaultUnlocked] = useState<boolean>(() => StorageService.isVaultUnlockedSync());
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [vaultSettings, setVaultSettings] = useState<VaultSettings>(
+    () => StorageService.getVaultSettingsSync() || DEFAULT_VAULT_SETTINGS
+  );
+  const [isVaultUnlocked, setIsVaultUnlocked] = useState<boolean>(() =>
+    StorageService.isVaultUnlockedSync()
+  );
 
   // PIN modal state
   const [isPinModalVisible, setIsPinModalVisible] = useState(false);
@@ -67,42 +87,60 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, []);
 
-  // Initialize on mount: spaces, vault settings, and auth user
+  const retryFirebaseAuth = useCallback(async () => {
+    try {
+      setAuthError(null);
+      const user = await AuthService.ensureAuthenticated();
+      setCurrentUser(user);
+    } catch (err: any) {
+      const msg = err?.message || AuthService.getLastAuthError() || 'Authentication failed';
+      setAuthError(msg);
+      console.warn('[SpacesContext] Auth failed:', msg);
+    }
+  }, []);
+
+  // Initialize on mount: spaces, vault settings, and Firebase auth
   useEffect(() => {
     const init = async () => {
       await refreshSpaces();
       await refreshVaultSettings();
-      const user = await AuthService.ensureAuthenticated();
-      setCurrentUser(user);
+      await retryFirebaseAuth();
     };
     init();
 
     const unsubAuth = AuthService.subscribeToAuthState((user) => {
-      setCurrentUser(user);
+      if (user) {
+        setAuthError(null);
+        setCurrentUser(user);
+      }
     });
 
     return () => unsubAuth();
-  }, [refreshSpaces, refreshVaultSettings]);
+  }, [refreshSpaces, refreshVaultSettings, retryFirebaseAuth]);
 
-  // Real-time synchronization of shared spaces for current user
+  // Real-time synchronization of shared spaces for current Firebase user
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || !isFirebaseConfigured()) return;
 
-    const unsubSpaces = SpacesSyncService.subscribeToUserSpaces(currentUser, (remoteSpaces) => {
-      if (remoteSpaces.length > 0) {
+    const unsubSpaces = SpacesSyncService.subscribeToUserSpaces(
+      currentUser,
+      (remoteSpaces) => {
         setSpaces((prev) => {
           const personal = prev.find((s) => s.id === 'personal') || DEFAULT_PERSONAL_SPACE;
           const merged = [personal, ...remoteSpaces];
           StorageService.saveSpaces(merged);
           return merged;
         });
+      },
+      (err) => {
+        setAuthError(err.message);
       }
-    });
+    );
 
     return () => unsubSpaces();
   }, [currentUser]);
 
-  // Real-time synchronization of items when viewing a shared circle
+  // Real-time synchronization of encrypted items when viewing a shared circle
   useEffect(() => {
     if (activeSpaceId === 'personal') return;
 
@@ -113,7 +151,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => unsubItems();
   }, [activeSpaceId]);
 
-  // Auto-lock when app moves to background/inactive
+  // Auto-lock Personal Vault when app moves to background/inactive
   useEffect(() => {
     const handleAppStateChange = (nextState: AppStateStatus) => {
       if (nextState.match(/inactive|background/)) {
@@ -133,6 +171,15 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const found = spaces.find((s) => s.id === activeSpaceId);
     return found || spaces[0] || DEFAULT_PERSONAL_SPACE;
   }, [spaces, activeSpaceId]);
+
+  const firebaseStatus: FirebaseConnectionStatus = useMemo(
+    () => ({
+      configured: isFirebaseConfigured(),
+      uid: currentUser?.uid || null,
+      error: authError || AuthService.getLastAuthError(),
+    }),
+    [currentUser, authError]
+  );
 
   const lockVault = useCallback(() => {
     StorageService.lockVault();
@@ -179,7 +226,6 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     async (spaceId: string): Promise<boolean> => {
       if (spaceId === activeSpaceId) return true;
 
-      // If switching to personal space and it's locked by PIN
       if (spaceId === 'personal') {
         const settings = StorageService.getVaultSettingsSync();
         if (settings.isPinSet && !StorageService.isVaultUnlockedSync()) {
@@ -218,50 +264,63 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [refreshVaultSettings]);
 
   const createCircle = useCallback(
-    async (data: { name: string; icon: string; color: string; description?: string }): Promise<Space> => {
-      const user = currentUser || (await AuthService.ensureAuthenticated());
-      const newSpace = await SpacesSyncService.createRemoteSpace(data, user);
+    async (data: {
+      name: string;
+      icon: string;
+      color: string;
+      description?: string;
+      password: string;
+    }): Promise<Space> => {
+      const user = await AuthService.ensureAuthenticated();
+      setCurrentUser(user);
+
+      const newSpace = isFirebaseConfigured()
+        ? await SpacesSyncService.createRemoteSpace(data, user)
+        : await StorageService.createSpace(data);
+
       const currentSpaces = await StorageService.getSpaces();
-      const updatedSpaces = [...currentSpaces, newSpace];
+      const updatedSpaces = currentSpaces.some((s) => s.id === newSpace.id)
+        ? currentSpaces
+        : [...currentSpaces, newSpace];
       await StorageService.saveSpaces(updatedSpaces);
       setSpaces(updatedSpaces);
       setActiveSpaceId(newSpace.id);
       await StorageService.setActiveSpaceId(newSpace.id);
       return newSpace;
     },
-    [currentUser]
+    []
   );
 
   const joinCircleWithCode = useCallback(
-    async (code: string): Promise<Space | null> => {
-      const user = currentUser || (await AuthService.ensureAuthenticated());
-      let circle = await SpacesSyncService.joinRemoteSpaceWithCode(code, user);
+    async (code: string, password: string): Promise<Space> => {
+      const user = await AuthService.ensureAuthenticated();
+      setCurrentUser(user);
+
+      const circle = isFirebaseConfigured()
+        ? await SpacesSyncService.joinRemoteSpaceWithCode(code, password, user)
+        : await StorageService.joinSpaceWithCode(code, password);
 
       if (!circle) {
-        circle = await StorageService.joinSpaceWithCode(code);
-      } else {
-        const currentSpaces = await StorageService.getSpaces();
-        if (!currentSpaces.some((s) => s.id === circle!.id)) {
-          const updated = [...currentSpaces, circle];
-          await StorageService.saveSpaces(updated);
-          setSpaces(updated);
-        }
+        throw new Error('Could not find circle with that invite code.');
       }
 
-      if (circle) {
-        setActiveSpaceId(circle.id);
-        await StorageService.setActiveSpaceId(circle.id);
-      }
+      const currentSpaces = await StorageService.getSpaces();
+      const updated = currentSpaces.some((s) => s.id === circle.id)
+        ? currentSpaces.map((s) => (s.id === circle.id ? circle : s))
+        : [...currentSpaces, circle];
+      await StorageService.saveSpaces(updated);
+      setSpaces(updated);
+      setActiveSpaceId(circle.id);
+      await StorageService.setActiveSpaceId(circle.id);
       return circle;
     },
-    [currentUser]
+    []
   );
 
   const deleteCircle = useCallback(
     async (spaceId: string): Promise<void> => {
-      if (currentUser) {
-        await SpacesSyncService.deleteRemoteSpace(spaceId, currentUser);
-      }
+      const user = currentUser || (await AuthService.ensureAuthenticated());
+      await SpacesSyncService.deleteRemoteSpace(spaceId, user);
       await StorageService.deleteSpace(spaceId);
       await refreshSpaces();
       if (activeSpaceId === spaceId) {
@@ -278,6 +337,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         activeSpaceId,
         activeSpace,
         currentUser,
+        firebaseStatus,
         isVaultUnlocked,
         vaultSettings,
         isPinModalVisible,
@@ -298,6 +358,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         deleteCircle,
         refreshSpaces,
         refreshVaultSettings,
+        retryFirebaseAuth,
       }}
     >
       {children}
