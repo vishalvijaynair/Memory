@@ -33,7 +33,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
-  const { activeSpace, activeSpaceId, currentUser } = useSpaces();
+  const { activeSpace, activeSpaceId, buildItemAuthor } = useSpaces();
   const [tasks, setTasks] = useState<TaskItem[]>(() => StorageService.getTasksSync() || []);
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getTasksSync());
   const [searchQuery, setSearchQuery] = useState('');
@@ -65,12 +65,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
     const toSave: TaskItem = {
       ...(taskData as TaskItem),
       spaceId: taskData.spaceId || activeSpaceId,
-      createdBy:
-        taskData.createdBy ||
-        editingTask?.createdBy ||
-        (activeSpace.type === 'shared'
-          ? { id: currentUser?.uid || 'user_local', name: currentUser?.displayName || 'You' }
-          : undefined),
+      createdBy: buildItemAuthor(taskData.createdBy || editingTask?.createdBy),
     };
     const updated = await StorageService.saveTask(toSave);
     setTasks(updated);

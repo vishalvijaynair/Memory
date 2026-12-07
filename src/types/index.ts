@@ -16,9 +16,8 @@ export interface Space {
   description?: string;
   members?: SpaceMember[];
   inviteCode?: string;
-  joinSalt?: string;
+  salt?: string;
   joinPasswordHash?: string;
-  encryptionSalt?: string;
   encryptedMeta?: string;
   isEncrypted?: boolean;
   createdAt: number;

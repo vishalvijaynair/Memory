@@ -40,7 +40,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
-  const { activeSpace, activeSpaceId, currentUser } = useSpaces();
+  const { activeSpace, activeSpaceId, buildItemAuthor } = useSpaces();
   const [goals, setGoals] = useState<GoalItem[]>(() => StorageService.getGoalsSync() || []);
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getGoalsSync());
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
@@ -67,12 +67,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
     const toSave: GoalItem = {
       ...(goalData as GoalItem),
       spaceId: goalData.spaceId || activeSpaceId,
-      createdBy:
-        goalData.createdBy ||
-        editingGoal?.createdBy ||
-        (activeSpace.type === 'shared'
-          ? { id: currentUser?.uid || 'user_local', name: currentUser?.displayName || 'You' }
-          : undefined),
+      createdBy: buildItemAuthor(goalData.createdBy || editingGoal?.createdBy),
     };
     const updated = await StorageService.saveGoal(toSave);
     setGoals(updated);

@@ -7,20 +7,13 @@ import {
   Unsubscribe,
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebaseConfig';
-import { AuthorInfo, NoteItem, TaskItem, EventItem, GoalItem } from '../../types';
+import { AuthorInfo } from '../../types';
 import { UserAccount } from './authService';
 import { CircleCrypto } from '../crypto/circleCrypto';
 
 export type ItemType = 'notes' | 'tasks' | 'events' | 'goals';
 
 const ITEM_COLLECTIONS: readonly ItemType[] = ['notes', 'tasks', 'events', 'goals'];
-
-export interface SpaceItemsPayload {
-  notes?: NoteItem[];
-  tasks?: TaskItem[];
-  events?: EventItem[];
-  goals?: GoalItem[];
-}
 
 interface EncryptedDocEnvelope {
   id: string;
@@ -29,32 +22,23 @@ interface EncryptedDocEnvelope {
   encryptedPayload?: string;
   createdBy?: AuthorInfo;
   createdAt?: number;
-  updatedAt?: number;
-  title?: string;
 }
 
-export class ItemsSyncService {
-  /**
-   * Subscribes to real-time updates for notes, tasks, events, and goals in a shared space,
-   * automatically decrypting client-side ciphertext using the circle's local encryption key.
-   */
-  static subscribeToSpaceItems(
+export const ItemsSyncService = {
+  subscribeToSpaceItems(
     spaceId: string,
-    onUpdate: (payload: SpaceItemsPayload) => void
+    onCollectionUpdate: (col: ItemType, items: any[]) => void
   ): Unsubscribe {
-    if (!isFirebaseConfigured() || !db || spaceId === 'personal') {
-      return () => {};
-    }
+    if (!isFirebaseConfigured() || !db || spaceId === 'personal') return () => {};
 
     const firestore = db;
     const unsubs: Unsubscribe[] = [];
 
     try {
       for (const colName of ITEM_COLLECTIONS) {
-        const colRef = collection(firestore, 'spaces', spaceId, colName);
         unsubs.push(
           onSnapshot(
-            colRef,
+            collection(firestore, 'spaces', spaceId, colName),
             async (snap) => {
               const keyHex = await CircleCrypto.getCircleKey(spaceId);
               const items = snap.docs.map((d) => {
@@ -65,9 +49,9 @@ export class ItemsSyncService {
                     : null;
 
                   if (decrypted) {
-                    const { authorName, ...restFields } = decrypted;
+                    const { authorName, ...rest } = decrypted;
                     return {
-                      ...restFields,
+                      ...rest,
                       id: d.id,
                       spaceId,
                       createdAt: raw.createdAt || Date.now(),
@@ -89,15 +73,10 @@ export class ItemsSyncService {
                     createdBy: raw.createdBy,
                   };
                 }
-
-                return {
-                  ...raw,
-                  id: d.id,
-                  spaceId,
-                };
+                return { ...raw, id: d.id, spaceId };
               });
 
-              onUpdate({ [colName]: items } as SpaceItemsPayload);
+              onCollectionUpdate(colName, items);
             },
             (err) => console.warn(`[ItemsSyncService] ${colName} sync error:`, err)
           )
@@ -116,14 +95,9 @@ export class ItemsSyncService {
         }
       });
     };
-  }
+  },
 
-  /**
-   * Encrypts all sensitive fields (title, content, description, dates, progress, author name)
-   * with the circle's AES-256 + HMAC key before pushing to Firestore.
-   * Zero plaintext content is ever visible in Firestore.
-   */
-  static async syncSaveItem<T extends { id: string; createdAt?: number; createdBy?: AuthorInfo }>(
+  async syncSaveItem<T extends { id: string; createdAt?: number; createdBy?: AuthorInfo }>(
     spaceId: string,
     collectionName: ItemType,
     item: T,
@@ -133,62 +107,45 @@ export class ItemsSyncService {
 
     const keyHex = await CircleCrypto.getCircleKey(spaceId);
     if (!keyHex) {
-      throw new Error('Missing encryption key for this circle. Please re-join with password.');
+      throw new Error('Missing encryption key for this circle. Re-join with password.');
     }
 
     const { id, createdAt, createdBy, spaceId: _s, ...sensitiveFields } = item as T & {
       spaceId?: string;
     };
 
-    const resolvedAuthorId =
-      createdBy?.id && createdBy.id !== 'user_local' ? createdBy.id : user.uid;
-    const resolvedAuthorName =
-      createdBy?.id && createdBy.id !== 'user_local'
-        ? createdBy.name || user.displayName || 'You'
-        : user.displayName || 'You';
+    const hasRealAuthor = Boolean(createdBy?.id && createdBy.id !== 'user_local');
+    const resolvedAuthorId = hasRealAuthor ? createdBy!.id : user.uid;
+    const resolvedAuthorName = hasRealAuthor
+      ? createdBy!.name || user.displayName || 'You'
+      : user.displayName || 'You';
 
     const encryptedPayload = CircleCrypto.encryptObject(
-      {
-        ...sensitiveFields,
-        authorName: resolvedAuthorName,
-      },
+      { ...sensitiveFields, authorName: resolvedAuthorName },
       keyHex
     );
 
-    const itemRef = doc(db, 'spaces', spaceId, collectionName, id);
     await setDoc(
-      itemRef,
+      doc(db, 'spaces', spaceId, collectionName, id),
       {
         id,
         spaceId,
         isEncrypted: true,
         encryptedPayload,
-        createdBy: {
-          id: resolvedAuthorId,
-          name: 'Encrypted',
-        },
+        createdBy: { id: resolvedAuthorId, name: 'Encrypted' },
         createdAt: createdAt || Date.now(),
         updatedAt: Date.now(),
       },
       { merge: true }
     );
-  }
+  },
 
-  /**
-   * Deletes an item from Firestore in a shared space.
-   */
-  static async syncDeleteItem(
-    spaceId: string,
-    collectionName: ItemType,
-    itemId: string
-  ): Promise<void> {
+  async syncDeleteItem(spaceId: string, collectionName: ItemType, itemId: string): Promise<void> {
     if (!isFirebaseConfigured() || !db || spaceId === 'personal') return;
-
     try {
-      const itemRef = doc(db, 'spaces', spaceId, collectionName, itemId);
-      await deleteDoc(itemRef);
+      await deleteDoc(doc(db, 'spaces', spaceId, collectionName, itemId));
     } catch (error) {
-      console.warn(`[ItemsSyncService] Error deleting ${collectionName} item in Firestore:`, error);
+      console.warn(`[ItemsSyncService] Delete ${collectionName} failed:`, error);
     }
-  }
-}
+  },
+};

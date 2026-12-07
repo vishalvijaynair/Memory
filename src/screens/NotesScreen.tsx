@@ -32,7 +32,7 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
-  const { activeSpace, activeSpaceId, currentUser } = useSpaces();
+  const { activeSpace, activeSpaceId, buildItemAuthor } = useSpaces();
   const [notes, setNotes] = useState<NoteItem[]>(() => StorageService.getNotesSync() || []);
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getNotesSync());
   const [searchQuery, setSearchQuery] = useState('');
@@ -69,12 +69,7 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
     const toSave: NoteItem = {
       ...(noteData as NoteItem),
       spaceId: noteData.spaceId || activeSpaceId,
-      createdBy:
-        noteData.createdBy ||
-        editingNote?.createdBy ||
-        (activeSpace.type === 'shared'
-          ? { id: currentUser?.uid || 'user_local', name: currentUser?.displayName || 'You' }
-          : undefined),
+      createdBy: buildItemAuthor(noteData.createdBy || editingNote?.createdBy),
     };
     const updated = await StorageService.saveNote(toSave);
     setNotes(updated);

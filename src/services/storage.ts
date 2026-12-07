@@ -24,6 +24,13 @@ const STORAGE_KEYS = {
   SPACES: '@memory_spaces',
   ACTIVE_SPACE_ID: '@memory_active_space_id',
   VAULT_SETTINGS: '@memory_vault_settings',
+} as const;
+
+const COLLECTION_KEYS: Record<ItemType, string> = {
+  notes: STORAGE_KEYS.NOTES,
+  tasks: STORAGE_KEYS.TASKS,
+  events: STORAGE_KEYS.EVENTS,
+  goals: STORAGE_KEYS.GOALS,
 };
 
 export const DEFAULT_PERSONAL_SPACE: Space = {
@@ -43,7 +50,13 @@ export const DEFAULT_VAULT_SETTINGS: VaultSettings = {
   autoLockMinutes: 1,
 };
 
-// Simple fast salted hash function for 4-digit PIN verification in local storage
+const DEFAULT_SETTINGS: AppSettings = {
+  alarmSound: 'alarm.wav',
+  notificationSound: 'notification_sound.wav',
+  muteUntil: null,
+  muteDuration: null,
+};
+
 function hashPin(pin: string, salt: string): string {
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
@@ -53,18 +66,20 @@ function hashPin(pin: string, salt: string): string {
     h1 = Math.imul(h1 ^ ch, 2654435761);
     h2 = Math.imul(h2 ^ ch, 1597334677);
   }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
-  h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
-  h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
 }
 
-// In-memory cache for instant zero-lag access
-let notesCache: NoteItem[] | null = null;
-let tasksCache: TaskItem[] | null = null;
-let eventsCache: EventItem[] | null = null;
-let goalsCache: GoalItem[] | null = null;
+type BaseItem = { id: string; spaceId?: string; createdAt?: number };
+
+const itemCaches: Record<ItemType, any[] | null> = {
+  notes: null,
+  tasks: null,
+  events: null,
+  goals: null,
+};
+
 let settingsCache: AppSettings | null = null;
 let spacesCache: Space[] | null = null;
 let activeSpaceIdCache: string = 'personal';
@@ -72,40 +87,75 @@ let vaultSettingsCache: VaultSettings | null = null;
 let isVaultUnlockedInMemory: boolean = false;
 let lastUnlockedTimestamp: number = 0;
 
-const DEFAULT_SETTINGS: AppSettings = {
-  alarmSound: 'alarm.wav',
-  notificationSound: 'notification_sound.wav',
-  muteUntil: null,
-  muteDuration: null,
-};
+const normalizeItem = <T extends BaseItem>(item: T): T =>
+  item.spaceId ? item : { ...item, spaceId: 'personal' };
 
-// Helper to filter out legacy seed items if any exist in storage
-const filterSeedItems = <T extends { id: string }>(items: T[]): T[] => {
-  return items.filter((item) => !item.id.startsWith('seed-'));
-};
-
-const ensureSpaceId = <T extends { spaceId?: string }>(item: T): T => {
-  if (!item.spaceId) {
-    return { ...item, spaceId: 'personal' };
-  }
-  return item;
-};
-
-const syncSharedItem = async <T extends { id: string; spaceId?: string; createdAt?: number }>(
-  collectionName: ItemType,
-  item: T
-): Promise<void> => {
+async function syncSharedItem<T extends BaseItem>(col: ItemType, item: T): Promise<void> {
   if (!item.spaceId || item.spaceId === 'personal') return;
   try {
     const user = await AuthService.ensureAuthenticated();
-    await ItemsSyncService.syncSaveItem(item.spaceId, collectionName, item, user);
+    await ItemsSyncService.syncSaveItem(item.spaceId, col, item, user);
   } catch (err) {
-    console.warn(`[StorageService] Failed syncing ${collectionName} to Firebase:`, err);
+    console.warn(`[StorageService] Failed syncing ${col} to Firebase:`, err);
   }
-};
+}
+
+async function loadCollection<T extends BaseItem>(col: ItemType): Promise<T[]> {
+  if (itemCaches[col] !== null) return itemCaches[col] as T[];
+  try {
+    const raw = await AsyncStorage.getItem(COLLECTION_KEYS[col]);
+    const parsed: T[] = raw ? JSON.parse(raw) : [];
+    const cleaned = parsed.filter((i) => !i.id.startsWith('seed-')).map(normalizeItem);
+    itemCaches[col] = cleaned;
+    return cleaned;
+  } catch (e) {
+    console.error(`Failed to get ${col}`, e);
+    itemCaches[col] = [];
+    return [];
+  }
+}
+
+async function upsertCollectionItem<T extends BaseItem>(col: ItemType, item: T): Promise<T[]> {
+  try {
+    const current = await loadCollection<T>(col);
+    const idx = current.findIndex((x) => x.id === item.id);
+    const updated =
+      idx >= 0 ? current.map((x, i) => (i === idx ? item : x)) : [item, ...current];
+    itemCaches[col] = updated;
+    await AsyncStorage.setItem(COLLECTION_KEYS[col], JSON.stringify(updated));
+    StorageService.notifyListeners();
+    syncSharedItem(col, item);
+    return updated;
+  } catch (e) {
+    console.error(`Failed to save ${col}`, e);
+    return (itemCaches[col] as T[]) || [];
+  }
+}
+
+async function deleteCollectionItem<T extends BaseItem>(
+  col: ItemType,
+  id: string,
+  onAfter?: (deleted?: T) => void
+): Promise<T[]> {
+  try {
+    const current = await loadCollection<T>(col);
+    const target = current.find((x) => x.id === id);
+    const updated = current.filter((x) => x.id !== id);
+    itemCaches[col] = updated;
+    await AsyncStorage.setItem(COLLECTION_KEYS[col], JSON.stringify(updated));
+    StorageService.notifyListeners();
+    onAfter?.(target);
+    if (target?.spaceId && target.spaceId !== 'personal') {
+      ItemsSyncService.syncDeleteItem(target.spaceId, col, id);
+    }
+    return updated;
+  } catch (e) {
+    console.error(`Failed to delete ${col}`, e);
+    return (itemCaches[col] as T[]) || [];
+  }
+}
 
 export const StorageService = {
-  // Listeners for real-time reactivity
   listeners: new Set<() => void>(),
 
   subscribe(callback: () => void): () => void {
@@ -125,48 +175,16 @@ export const StorageService = {
     });
   },
 
-  async mergeRemoteItems(
-    spaceId: string,
-    payload: { notes?: NoteItem[]; tasks?: TaskItem[]; events?: EventItem[]; goals?: GoalItem[] }
-  ): Promise<void> {
+  async mergeRemoteCollection(spaceId: string, col: ItemType, remoteItems: any[]): Promise<void> {
     if (spaceId === 'personal') return;
-
-    if (payload.notes) {
-      const current = await this.getNotes();
-      const otherNotes = current.filter((n) => (n.spaceId || 'personal') !== spaceId);
-      const updated = [...payload.notes, ...otherNotes];
-      notesCache = updated;
-      await AsyncStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(updated));
-    }
-
-    if (payload.tasks) {
-      const current = await this.getTasks();
-      const otherTasks = current.filter((t) => (t.spaceId || 'personal') !== spaceId);
-      const updated = [...payload.tasks, ...otherTasks];
-      tasksCache = updated;
-      await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
-    }
-
-    if (payload.events) {
-      const current = await this.getEvents();
-      const otherEvents = current.filter((e) => (e.spaceId || 'personal') !== spaceId);
-      const updated = [...payload.events, ...otherEvents];
-      eventsCache = updated;
-      await AsyncStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(updated));
-    }
-
-    if (payload.goals) {
-      const current = await this.getGoals();
-      const otherGoals = current.filter((g) => (g.spaceId || 'personal') !== spaceId);
-      const updated = [...payload.goals, ...otherGoals];
-      goalsCache = updated;
-      await AsyncStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(updated));
-    }
-
+    const current = await loadCollection(col);
+    const others = current.filter((item) => (item.spaceId || 'personal') !== spaceId);
+    const updated = [...remoteItems, ...others];
+    itemCaches[col] = updated;
+    await AsyncStorage.setItem(COLLECTION_KEYS[col], JSON.stringify(updated));
     this.notifyListeners();
   },
 
-  // Preload all storage keys in parallel on startup
   async preloadAll(): Promise<void> {
     const [, tasks, events] = await Promise.all([
       this.getNotes(),
@@ -178,58 +196,34 @@ export const StorageService = {
       this.getActiveSpaceId(),
       this.getVaultSettings(),
     ]);
-
-    // Align all scheduled notifications
     await NotificationService.syncAll(tasks, events);
   },
 
-  // Synchronous cache getters
-  getNotesSync(): NoteItem[] | null {
-    return notesCache;
-  },
-  getTasksSync(): TaskItem[] | null {
-    return tasksCache;
-  },
-  getEventsSync(): EventItem[] | null {
-    return eventsCache;
-  },
-  getGoalsSync(): GoalItem[] | null {
-    return goalsCache;
-  },
-  getSpacesSync(): Space[] {
-    return spacesCache || DEFAULT_SPACES;
-  },
-  getActiveSpaceIdSync(): string {
-    return activeSpaceIdCache || 'personal';
-  },
-  getVaultSettingsSync(): VaultSettings {
-    return vaultSettingsCache || DEFAULT_VAULT_SETTINGS;
-  },
+  getNotesSync: (): NoteItem[] | null => itemCaches.notes,
+  getTasksSync: (): TaskItem[] | null => itemCaches.tasks,
+  getEventsSync: (): EventItem[] | null => itemCaches.events,
+  getGoalsSync: (): GoalItem[] | null => itemCaches.goals,
+  getSpacesSync: (): Space[] => spacesCache || DEFAULT_SPACES,
+  getActiveSpaceIdSync: (): string => activeSpaceIdCache || 'personal',
+  getVaultSettingsSync: (): VaultSettings => vaultSettingsCache || DEFAULT_VAULT_SETTINGS,
+  getSettingsSync: (): AppSettings => settingsCache || DEFAULT_SETTINGS,
+
   isVaultUnlockedSync(): boolean {
     const settings = this.getVaultSettingsSync();
-    if (!settings.isPinSet) {
-      return true; // No PIN configured = unlocked
-    }
-    // Check auto lock expiration
+    if (!settings.isPinSet) return true;
     if (settings.autoLockMinutes > 0 && lastUnlockedTimestamp > 0) {
-      const elapsed = Date.now() - lastUnlockedTimestamp;
-      if (elapsed > settings.autoLockMinutes * 60 * 1000) {
+      if (Date.now() - lastUnlockedTimestamp > settings.autoLockMinutes * 60 * 1000) {
         isVaultUnlockedInMemory = false;
       }
     }
     return isVaultUnlockedInMemory;
   },
 
-  getSettingsSync(): AppSettings {
-    return settingsCache || DEFAULT_SETTINGS;
-  },
-
-  // Clear all data (reset app storage)
   async clearAll(): Promise<void> {
-    notesCache = [];
-    tasksCache = [];
-    eventsCache = [];
-    goalsCache = [];
+    itemCaches.notes = [];
+    itemCaches.tasks = [];
+    itemCaches.events = [];
+    itemCaches.goals = [];
     settingsCache = DEFAULT_SETTINGS;
     await Promise.all([
       AsyncStorage.removeItem(STORAGE_KEYS.NOTES),
@@ -243,366 +237,69 @@ export const StorageService = {
 
   // SETTINGS
   async getSettings(): Promise<AppSettings> {
-    if (settingsCache !== null) {
-      return settingsCache;
-    }
+    if (settingsCache !== null) return settingsCache;
     try {
       const data = await AsyncStorage.getItem(STORAGE_KEYS.SETTINGS);
-      if (data) {
-        settingsCache = { ...DEFAULT_SETTINGS, ...JSON.parse(data) };
-        return settingsCache!;
-      }
-      settingsCache = DEFAULT_SETTINGS;
-      return DEFAULT_SETTINGS;
-    } catch (e) {
-      console.error('Failed to get settings', e);
+      settingsCache = data ? { ...DEFAULT_SETTINGS, ...JSON.parse(data) } : DEFAULT_SETTINGS;
+      return settingsCache!;
+    } catch {
       settingsCache = DEFAULT_SETTINGS;
       return DEFAULT_SETTINGS;
     }
   },
 
   async updateSettings(updates: Partial<AppSettings>): Promise<AppSettings> {
-    try {
-      const current = await this.getSettings();
-      const nextSettings = { ...current, ...updates };
-      settingsCache = nextSettings;
-      await AsyncStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(nextSettings));
-      return nextSettings;
-    } catch (e) {
-      console.error('Failed to update settings', e);
-      return settingsCache || DEFAULT_SETTINGS;
-    }
+    const next = { ...(await this.getSettings()), ...updates };
+    settingsCache = next;
+    await AsyncStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(next));
+    return next;
   },
 
   // NOTES
-  async getNotes(): Promise<NoteItem[]> {
-    if (notesCache !== null) {
-      return notesCache;
-    }
-    try {
-      const data = await AsyncStorage.getItem(STORAGE_KEYS.NOTES);
-      if (data) {
-        const parsed: NoteItem[] = JSON.parse(data);
-        const cleaned = filterSeedItems(parsed).map(ensureSpaceId);
-        notesCache = cleaned;
-        return cleaned;
-      }
-      notesCache = [];
-      return [];
-    } catch (e) {
-      console.error('Failed to get notes', e);
-      notesCache = [];
-      return [];
-    }
-  },
-
-  async saveNote(note: NoteItem): Promise<NoteItem[]> {
-    try {
-      const current = await this.getNotes();
-      const existingIndex = current.findIndex((n) => n.id === note.id);
-      let updated: NoteItem[];
-      if (existingIndex >= 0) {
-        updated = [...current];
-        updated[existingIndex] = note;
-      } else {
-        updated = [note, ...current];
-      }
-      notesCache = updated;
-      await AsyncStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(updated));
-      this.notifyListeners();
-
-      syncSharedItem('notes', note);
-
-      return updated;
-    } catch (e) {
-      console.error('Failed to save note', e);
-      return notesCache || [];
-    }
-  },
-
-  async deleteNote(id: string): Promise<NoteItem[]> {
-    try {
-      const current = await this.getNotes();
-      const itemToDelete = current.find((n) => n.id === id);
-      const updated = current.filter((n) => n.id !== id);
-      notesCache = updated;
-      await AsyncStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(updated));
-      this.notifyListeners();
-
-      if (itemToDelete?.spaceId && itemToDelete.spaceId !== 'personal') {
-        ItemsSyncService.syncDeleteItem(itemToDelete.spaceId, 'notes', id);
-      }
-
-      return updated;
-    } catch (e) {
-      console.error('Failed to delete note', e);
-      return notesCache || [];
-    }
-  },
+  getNotes: () => loadCollection<NoteItem>('notes'),
+  saveNote: (note: NoteItem) => upsertCollectionItem<NoteItem>('notes', note),
+  deleteNote: (id: string) => deleteCollectionItem<NoteItem>('notes', id),
 
   // TASKS
-  async getTasks(): Promise<TaskItem[]> {
-    if (tasksCache !== null) {
-      return tasksCache;
-    }
-    try {
-      const data = await AsyncStorage.getItem(STORAGE_KEYS.TASKS);
-      if (data) {
-        const parsed: TaskItem[] = JSON.parse(data);
-        const cleaned = filterSeedItems(parsed).map(ensureSpaceId);
-        tasksCache = cleaned;
-        return cleaned;
-      }
-      tasksCache = [];
-      return [];
-    } catch (e) {
-      console.error('Failed to get tasks', e);
-      tasksCache = [];
-      return [];
-    }
-  },
-
+  getTasks: () => loadCollection<TaskItem>('tasks'),
   async saveTask(task: TaskItem): Promise<TaskItem[]> {
-    try {
-      const current = await this.getTasks();
-      const existingIndex = current.findIndex((t) => t.id === task.id);
-      let updated: TaskItem[];
-      if (existingIndex >= 0) {
-        updated = [...current];
-        updated[existingIndex] = task;
-      } else {
-        updated = [task, ...current];
-      }
-      tasksCache = updated;
-      await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
-      this.notifyListeners();
-
-      // Schedule or update notification alert
-      NotificationService.scheduleTask(task);
-
-      syncSharedItem('tasks', task);
-
-      return updated;
-    } catch (e) {
-      console.error('Failed to save task', e);
-      return tasksCache || [];
-    }
+    NotificationService.scheduleTask(task);
+    return upsertCollectionItem<TaskItem>('tasks', task);
   },
-
   async toggleTask(id: string): Promise<TaskItem[]> {
-    try {
-      const current = await this.getTasks();
-      let toggledTask: TaskItem | undefined;
-      const updated = current.map((t) => {
-        if (t.id === id) {
-          toggledTask = { ...t, completed: !t.completed };
-          return toggledTask;
-        }
-        return t;
-      });
-      tasksCache = updated;
-      await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
-      this.notifyListeners();
-
-      if (toggledTask) {
-        if (toggledTask.completed) {
-          NotificationService.cancel(`task-${id}`);
-        } else {
-          NotificationService.scheduleTask(toggledTask);
-        }
-
-        syncSharedItem('tasks', toggledTask);
-      }
-
-      return updated;
-    } catch (e) {
-      console.error('Failed to toggle task', e);
-      return tasksCache || [];
-    }
+    const current = await loadCollection<TaskItem>('tasks');
+    const target = current.find((t) => t.id === id);
+    if (!target) return current;
+    const toggled: TaskItem = { ...target, completed: !target.completed };
+    if (toggled.completed) NotificationService.cancel(`task-${id}`);
+    else NotificationService.scheduleTask(toggled);
+    return upsertCollectionItem<TaskItem>('tasks', toggled);
   },
-
-  async deleteTask(id: string): Promise<TaskItem[]> {
-    try {
-      const current = await this.getTasks();
-      const itemToDelete = current.find((t) => t.id === id);
-      const updated = current.filter((t) => t.id !== id);
-      tasksCache = updated;
-      await AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated));
-      this.notifyListeners();
-
-      // Cancel any active notification
-      NotificationService.cancel(`task-${id}`);
-
-      if (itemToDelete?.spaceId && itemToDelete.spaceId !== 'personal') {
-        ItemsSyncService.syncDeleteItem(itemToDelete.spaceId, 'tasks', id);
-      }
-
-      return updated;
-    } catch (e) {
-      console.error('Failed to delete task', e);
-      return tasksCache || [];
-    }
-  },
+  deleteTask: (id: string) =>
+    deleteCollectionItem<TaskItem>('tasks', id, () => NotificationService.cancel(`task-${id}`)),
 
   // EVENTS
-  async getEvents(): Promise<EventItem[]> {
-    if (eventsCache !== null) {
-      return eventsCache;
-    }
-    try {
-      const data = await AsyncStorage.getItem(STORAGE_KEYS.EVENTS);
-      if (data) {
-        const parsed: EventItem[] = JSON.parse(data);
-        const cleaned = filterSeedItems(parsed).map(ensureSpaceId);
-        eventsCache = cleaned;
-        return cleaned;
-      }
-      eventsCache = [];
-      return [];
-    } catch (e) {
-      console.error('Failed to get events', e);
-      eventsCache = [];
-      return [];
-    }
-  },
-
+  getEvents: () => loadCollection<EventItem>('events'),
   async saveEvent(event: EventItem): Promise<EventItem[]> {
-    try {
-      const current = await this.getEvents();
-      const existingIndex = current.findIndex((ev) => ev.id === event.id);
-      let updated: EventItem[];
-      if (existingIndex >= 0) {
-        updated = [...current];
-        updated[existingIndex] = event;
-      } else {
-        updated = [event, ...current];
-      }
-      eventsCache = updated;
-      await AsyncStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(updated));
-      this.notifyListeners();
-
-      // Schedule or update notification alert
-      NotificationService.scheduleEvent(event);
-
-      syncSharedItem('events', event);
-
-      return updated;
-    } catch (e) {
-      console.error('Failed to save event', e);
-      return eventsCache || [];
-    }
+    NotificationService.scheduleEvent(event);
+    return upsertCollectionItem<EventItem>('events', event);
   },
-
-  async deleteEvent(id: string): Promise<EventItem[]> {
-    try {
-      const current = await this.getEvents();
-      const itemToDelete = current.find((ev) => ev.id === id);
-      const updated = current.filter((ev) => ev.id !== id);
-      eventsCache = updated;
-      await AsyncStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(updated));
-      this.notifyListeners();
-
-      // Cancel any active notification
-      NotificationService.cancel(`event-${id}`);
-
-      if (itemToDelete?.spaceId && itemToDelete.spaceId !== 'personal') {
-        ItemsSyncService.syncDeleteItem(itemToDelete.spaceId, 'events', id);
-      }
-
-      return updated;
-    } catch (e) {
-      console.error('Failed to delete event', e);
-      return eventsCache || [];
-    }
-  },
+  deleteEvent: (id: string) =>
+    deleteCollectionItem<EventItem>('events', id, () => NotificationService.cancel(`event-${id}`)),
 
   // GOALS
-  async getGoals(): Promise<GoalItem[]> {
-    if (goalsCache !== null) {
-      return goalsCache;
-    }
-    try {
-      const data = await AsyncStorage.getItem(STORAGE_KEYS.GOALS);
-      if (data) {
-        const parsed: GoalItem[] = JSON.parse(data);
-        const cleaned = filterSeedItems(parsed).map(ensureSpaceId);
-        goalsCache = cleaned;
-        return cleaned;
-      }
-      goalsCache = [];
-      return [];
-    } catch (e) {
-      console.error('Failed to get goals', e);
-      goalsCache = [];
-      return [];
-    }
-  },
-
-  async saveGoal(goal: GoalItem): Promise<GoalItem[]> {
-    try {
-      const current = await this.getGoals();
-      const existingIndex = current.findIndex((g) => g.id === goal.id);
-      let updated: GoalItem[];
-      if (existingIndex >= 0) {
-        updated = [...current];
-        updated[existingIndex] = goal;
-      } else {
-        updated = [goal, ...current];
-      }
-      goalsCache = updated;
-      await AsyncStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(updated));
-      this.notifyListeners();
-
-      syncSharedItem('goals', goal);
-
-      return updated;
-    } catch (e) {
-      console.error('Failed to save goal', e);
-      return goalsCache || [];
-    }
-  },
-
+  getGoals: () => loadCollection<GoalItem>('goals'),
+  saveGoal: (goal: GoalItem) => upsertCollectionItem<GoalItem>('goals', goal),
   async updateGoalProgress(id: string, progress: number): Promise<GoalItem[]> {
-    try {
-      const current = await this.getGoals();
-      const updated = current.map((g) =>
-        g.id === id ? { ...g, progress: Math.min(100, Math.max(0, progress)) } : g
-      );
-      goalsCache = updated;
-      await AsyncStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(updated));
-      this.notifyListeners();
-
-      const targetGoal = updated.find((g) => g.id === id);
-      if (targetGoal) {
-        syncSharedItem('goals', targetGoal);
-      }
-
-      return updated;
-    } catch (e) {
-      console.error('Failed to update goal progress', e);
-      return goalsCache || [];
-    }
+    const current = await loadCollection<GoalItem>('goals');
+    const target = current.find((g) => g.id === id);
+    if (!target) return current;
+    return upsertCollectionItem<GoalItem>('goals', {
+      ...target,
+      progress: Math.min(100, Math.max(0, progress)),
+    });
   },
-
-  async deleteGoal(id: string): Promise<GoalItem[]> {
-    try {
-      const current = await this.getGoals();
-      const itemToDelete = current.find((g) => g.id === id);
-      const updated = current.filter((g) => g.id !== id);
-      goalsCache = updated;
-      await AsyncStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(updated));
-      this.notifyListeners();
-
-      if (itemToDelete?.spaceId && itemToDelete.spaceId !== 'personal') {
-        ItemsSyncService.syncDeleteItem(itemToDelete.spaceId, 'goals', id);
-      }
-
-      return updated;
-    } catch (e) {
-      console.error('Failed to delete goal', e);
-      return goalsCache || [];
-    }
-  },
+  deleteGoal: (id: string) => deleteCollectionItem<GoalItem>('goals', id),
 
   // NOTIFICATION PERMISSION PROMPT TIMING
   async getLastNotificationPromptTime(): Promise<number | null> {
@@ -615,59 +312,44 @@ export const StorageService = {
   },
 
   async setLastNotificationPromptTime(timestamp: number): Promise<void> {
-    try {
-      await AsyncStorage.setItem(STORAGE_KEYS.LAST_NOTIF_PROMPT, timestamp.toString());
-    } catch {
-      /* ignore */
-    }
+    await AsyncStorage.setItem(STORAGE_KEYS.LAST_NOTIF_PROMPT, timestamp.toString()).catch(() => {});
   },
 
   // SPACES MANAGEMENT
   async getSpaces(): Promise<Space[]> {
-    if (spacesCache !== null) {
-      return spacesCache;
-    }
+    if (spacesCache !== null) return spacesCache;
     try {
       const data = await AsyncStorage.getItem(STORAGE_KEYS.SPACES);
       if (data) {
         const parsed: Space[] = JSON.parse(data);
-        // Strip legacy unconfigured demo circles (`circle_family`, `circle_friends` with fake `user_local`)
-        const cleaned = parsed.filter((s) => {
-          if (
-            (s.id === 'circle_family' || s.id === 'circle_friends') &&
-            s.members?.some((m) => m.id === 'user_local')
-          ) {
-            return false;
-          }
-          return true;
-        });
-        const hasPersonal = cleaned.some((s) => s.id === 'personal');
-        const list = hasPersonal ? cleaned : [DEFAULT_PERSONAL_SPACE, ...cleaned];
+        const cleaned = parsed.filter(
+          (s) =>
+            !(
+              (s.id === 'circle_family' || s.id === 'circle_friends') &&
+              s.members?.some((m) => m.id === 'user_local')
+            )
+        );
+        const list = cleaned.some((s) => s.id === 'personal')
+          ? cleaned
+          : [DEFAULT_PERSONAL_SPACE, ...cleaned];
         spacesCache = list;
         if (list.length !== parsed.length) {
           await AsyncStorage.setItem(STORAGE_KEYS.SPACES, JSON.stringify(list));
         }
         return list;
       }
-      spacesCache = DEFAULT_SPACES;
-      await AsyncStorage.setItem(STORAGE_KEYS.SPACES, JSON.stringify(DEFAULT_SPACES));
-      return DEFAULT_SPACES;
     } catch (e) {
       console.error('Failed to get spaces', e);
-      spacesCache = DEFAULT_SPACES;
-      return DEFAULT_SPACES;
     }
+    spacesCache = DEFAULT_SPACES;
+    await AsyncStorage.setItem(STORAGE_KEYS.SPACES, JSON.stringify(DEFAULT_SPACES)).catch(() => {});
+    return DEFAULT_SPACES;
   },
 
   async saveSpaces(spaces: Space[]): Promise<Space[]> {
-    try {
-      spacesCache = spaces;
-      await AsyncStorage.setItem(STORAGE_KEYS.SPACES, JSON.stringify(spaces));
-      return spaces;
-    } catch (e) {
-      console.error('Failed to save spaces', e);
-      return spacesCache || DEFAULT_SPACES;
-    }
+    spacesCache = spaces;
+    await AsyncStorage.setItem(STORAGE_KEYS.SPACES, JSON.stringify(spaces)).catch(() => {});
+    return spaces;
   },
 
   async createSpace(spaceData: {
@@ -679,11 +361,8 @@ export const StorageService = {
   }): Promise<Space> {
     const spaces = await this.getSpaces();
     const id = `circle_${Date.now()}`;
-    const inviteCode = CircleCrypto.generateInviteCode();
-    const { joinSalt, joinPasswordHash } = CircleCrypto.createPasswordVerifier(spaceData.password);
-    const encryptionSalt = CircleCrypto.createEncryptionSalt();
-    const masterKey = CircleCrypto.deriveEncryptionKey(spaceData.password, encryptionSalt);
-    await CircleCrypto.saveCircleKey(id, masterKey);
+    const { salt, joinPasswordHash, masterKeyHex } = CircleCrypto.deriveSecret(spaceData.password);
+    await CircleCrypto.saveCircleKey(id, masterKeyHex);
 
     const newSpace: Space = {
       id,
@@ -692,66 +371,43 @@ export const StorageService = {
       icon: spaceData.icon,
       color: spaceData.color,
       description: spaceData.description,
-      inviteCode,
-      joinSalt,
+      inviteCode: CircleCrypto.generateInviteCode(),
+      salt,
       joinPasswordHash,
-      encryptionSalt,
       isEncrypted: true,
-      members: [
-        { id: 'user_local', name: 'You', isOwner: true, avatarColor: spaceData.color },
-      ],
+      members: [{ id: 'user_local', name: 'You', isOwner: true, avatarColor: spaceData.color }],
       createdAt: Date.now(),
     };
-    const updated = [...spaces, newSpace];
-    await this.saveSpaces(updated);
+    await this.saveSpaces([...spaces, newSpace]);
     return newSpace;
   },
 
   async joinSpaceWithCode(code: string, password: string): Promise<Space | null> {
-    if (isFirebaseConfigured()) {
-      return null;
-    }
+    if (isFirebaseConfigured()) return null;
     const cleanCode = CircleCrypto.normalizeInviteCode(code);
     const spaces = await this.getSpaces();
     const existing = spaces.find((s) => s.inviteCode === cleanCode);
-    if (!existing) {
-      throw new Error('No circle found with that invite code.');
-    }
-    if (existing.joinSalt && existing.joinPasswordHash) {
-      const ok = CircleCrypto.verifyCirclePassword(
-        password,
-        existing.joinSalt,
-        existing.joinPasswordHash
-      );
-      if (!ok) {
-        throw new Error('Incorrect circle password.');
-      }
+    if (!existing) throw new Error('No circle found with that invite code.');
+    if (existing.salt && existing.joinPasswordHash) {
+      const ok = CircleCrypto.verifyAndDerive(password, existing.salt, existing.joinPasswordHash);
+      if (!ok) throw new Error('Incorrect circle password.');
     }
     return existing;
   },
 
   async deleteSpace(spaceId: string): Promise<Space[]> {
-    if (spaceId === 'personal') {
-      return this.getSpaces();
-    }
-    const current = await this.getSpaces();
-    const updated = current.filter((s) => s.id !== spaceId);
+    if (spaceId === 'personal') return this.getSpaces();
+    const updated = (await this.getSpaces()).filter((s) => s.id !== spaceId);
     await this.saveSpaces(updated);
-    if (activeSpaceIdCache === spaceId) {
-      await this.setActiveSpaceId('personal');
-    }
+    if (activeSpaceIdCache === spaceId) await this.setActiveSpaceId('personal');
     return updated;
   },
 
   async getActiveSpaceId(): Promise<string> {
     try {
       const stored = await AsyncStorage.getItem(STORAGE_KEYS.ACTIVE_SPACE_ID);
-      if (stored) {
-        activeSpaceIdCache = stored;
-        return stored;
-      }
-      activeSpaceIdCache = 'personal';
-      return 'personal';
+      activeSpaceIdCache = stored || 'personal';
+      return activeSpaceIdCache;
     } catch {
       activeSpaceIdCache = 'personal';
       return 'personal';
@@ -759,71 +415,48 @@ export const StorageService = {
   },
 
   async setActiveSpaceId(id: string): Promise<void> {
-    try {
-      activeSpaceIdCache = id;
-      await AsyncStorage.setItem(STORAGE_KEYS.ACTIVE_SPACE_ID, id);
-    } catch (e) {
-      console.error('Failed to set active space id', e);
-    }
+    activeSpaceIdCache = id;
+    await AsyncStorage.setItem(STORAGE_KEYS.ACTIVE_SPACE_ID, id).catch(() => {});
   },
 
   // VAULT & PIN SECURITY
   async getVaultSettings(): Promise<VaultSettings> {
-    if (vaultSettingsCache !== null) {
-      return vaultSettingsCache;
-    }
+    if (vaultSettingsCache !== null) return vaultSettingsCache;
     try {
       const data = await AsyncStorage.getItem(STORAGE_KEYS.VAULT_SETTINGS);
-      if (data) {
-        vaultSettingsCache = { ...DEFAULT_VAULT_SETTINGS, ...JSON.parse(data) };
-        return vaultSettingsCache!;
-      }
-      vaultSettingsCache = DEFAULT_VAULT_SETTINGS;
-      return DEFAULT_VAULT_SETTINGS;
-    } catch (e) {
-      console.error('Failed to get vault settings', e);
+      vaultSettingsCache = data
+        ? { ...DEFAULT_VAULT_SETTINGS, ...JSON.parse(data) }
+        : DEFAULT_VAULT_SETTINGS;
+      return vaultSettingsCache!;
+    } catch {
       vaultSettingsCache = DEFAULT_VAULT_SETTINGS;
       return DEFAULT_VAULT_SETTINGS;
     }
   },
 
   async updateVaultSettings(updates: Partial<VaultSettings>): Promise<VaultSettings> {
-    try {
-      const current = await this.getVaultSettings();
-      const updated = { ...current, ...updates };
-      vaultSettingsCache = updated;
-      await AsyncStorage.setItem(STORAGE_KEYS.VAULT_SETTINGS, JSON.stringify(updated));
-      return updated;
-    } catch (e) {
-      console.error('Failed to update vault settings', e);
-      return vaultSettingsCache || DEFAULT_VAULT_SETTINGS;
-    }
+    const updated = { ...(await this.getVaultSettings()), ...updates };
+    vaultSettingsCache = updated;
+    await AsyncStorage.setItem(STORAGE_KEYS.VAULT_SETTINGS, JSON.stringify(updated)).catch(() => {});
+    return updated;
   },
 
-  async setPin(
-    pin: string,
-    securityQuestion?: string,
-    securityAnswer?: string
-  ): Promise<boolean> {
+  async setPin(pin: string, securityQuestion?: string, securityAnswer?: string): Promise<boolean> {
     try {
       const salt = Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
-      const pinHash = hashPin(pin, salt);
-      let securityAnswerHash: string | undefined;
-      if (securityAnswer) {
-        securityAnswerHash = hashPin(securityAnswer.trim().toLowerCase(), salt);
-      }
       await this.updateVaultSettings({
         isPinSet: true,
-        pinHash,
+        pinHash: hashPin(pin, salt),
         salt,
         securityQuestion: securityQuestion || undefined,
-        securityAnswerHash,
+        securityAnswerHash: securityAnswer
+          ? hashPin(securityAnswer.trim().toLowerCase(), salt)
+          : undefined,
       });
       isVaultUnlockedInMemory = true;
       lastUnlockedTimestamp = Date.now();
       return true;
-    } catch (e) {
-      console.error('Failed to set PIN', e);
+    } catch {
       return false;
     }
   },
@@ -831,18 +464,14 @@ export const StorageService = {
   async verifyPin(pin: string): Promise<boolean> {
     try {
       const settings = await this.getVaultSettings();
-      if (!settings.isPinSet || !settings.pinHash || !settings.salt) {
-        return true;
-      }
-      const calculated = hashPin(pin, settings.salt);
-      const matches = calculated === settings.pinHash;
+      if (!settings.isPinSet || !settings.pinHash || !settings.salt) return true;
+      const matches = hashPin(pin, settings.salt) === settings.pinHash;
       if (matches) {
         isVaultUnlockedInMemory = true;
         lastUnlockedTimestamp = Date.now();
       }
       return matches;
-    } catch (e) {
-      console.error('Failed to verify PIN', e);
+    } catch {
       return false;
     }
   },
@@ -850,11 +479,8 @@ export const StorageService = {
   async verifySecurityAnswer(answer: string): Promise<boolean> {
     try {
       const settings = await this.getVaultSettings();
-      if (!settings.securityAnswerHash || !settings.salt) {
-        return false;
-      }
-      const calculated = hashPin(answer.trim().toLowerCase(), settings.salt);
-      return calculated === settings.securityAnswerHash;
+      if (!settings.securityAnswerHash || !settings.salt) return false;
+      return hashPin(answer.trim().toLowerCase(), settings.salt) === settings.securityAnswerHash;
     } catch {
       return false;
     }
@@ -871,8 +497,7 @@ export const StorageService = {
       });
       isVaultUnlockedInMemory = true;
       return true;
-    } catch (e) {
-      console.error('Failed to remove PIN', e);
+    } catch {
       return false;
     }
   },
@@ -887,8 +512,6 @@ export const StorageService = {
   },
 
   recordVaultAccess(): void {
-    if (isVaultUnlockedInMemory) {
-      lastUnlockedTimestamp = Date.now();
-    }
+    if (isVaultUnlockedInMemory) lastUnlockedTimestamp = Date.now();
   },
 };
