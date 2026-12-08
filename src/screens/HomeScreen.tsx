@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   useWindowDimensions,
-  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Header } from '../components/Header';
@@ -26,6 +25,8 @@ import { SettingsModal } from '../components/SettingsModal';
 import { NotificationPermissionModal } from '../components/NotificationPermissionModal';
 import { SearchModal } from '../components/SearchModal';
 import { SpaceSwitcherModal } from '../components/spaces/SpaceSwitcherModal';
+import { SpaceQuickPickerModal } from '../components/spaces/SpaceQuickPickerModal';
+import { CreateCircleModal } from '../components/spaces/CreateCircleModal';
 import { PinLockModal } from '../components/vault/PinLockModal';
 import { useSpaces } from '../context/SpacesContext';
 import { RemindersService } from '../services/reminders';
@@ -45,12 +46,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
   const [settingsModalVisible, setSettingsModalVisible] = useState(false);
   const [permissionPromptVisible, setPermissionPromptVisible] = useState(false);
   const [searchModalVisible, setSearchModalVisible] = useState(false);
-  const [spaceSwitcherVisible, setSpaceSwitcherVisible] = useState(false);
+  const [quickPickerVisible, setQuickPickerVisible] = useState(false);
+  const [hubVisible, setHubVisible] = useState(false);
+  const [createCircleVisible, setCreateCircleVisible] = useState(false);
   const [hasUnreadAlerts, setHasUnreadAlerts] = useState(false);
 
   const {
     activeSpace,
     activeSpaceId,
+    isCloudUnlocked,
     isVaultUnlocked,
     vaultSettings,
     isPinModalVisible,
@@ -64,6 +68,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
 
   const isPersonalLocked =
     activeSpaceId === 'personal' && vaultSettings.isPinSet && !isVaultUnlocked;
+  const isCloudVaultLocked = activeSpaceId === 'cloud_personal' && !isCloudUnlocked;
 
   const refreshAlertStatus = async () => {
     const hasAlerts = await RemindersService.hasPendingAlerts();
@@ -72,8 +77,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
 
   useEffect(() => {
     refreshAlertStatus();
-
-    // Check if we should prompt the user to enable notifications (every 2 days)
     let isMounted = true;
     const checkNotificationPrompt = async () => {
       const hasPermission = await NotificationService.checkPermissions();
@@ -81,44 +84,44 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
 
       const lastPrompt = await StorageService.getLastNotificationPromptTime();
       const now = Date.now();
-
       if (!lastPrompt || now - lastPrompt >= TWO_DAYS_MS) {
         setTimeout(() => {
-          if (isMounted) {
-            setPermissionPromptVisible(true);
-          }
+          if (isMounted) setPermissionPromptVisible(true);
         }, 800);
       }
     };
 
     checkNotificationPrompt();
-
     return () => {
       isMounted = false;
     };
   }, []);
 
-  // Dynamic responsive grid metrics
   const horizontalPadding = METRICS.paddingHorizontal;
   const gap = METRICS.cardGap;
   const cardWidth = (width - horizontalPadding * 2 - gap) / 2;
   const cardHeight = Math.round(cardWidth * 1.25);
-
   const todayDate = new Date().getDate();
 
-  const handleCardPress = (type: CardType) => {
+  const guardLockedAccess = (actionText: string): boolean => {
     if (isPersonalLocked) {
-      openPinUnlock('Personal Vault', 'Enter passcode to access personal memories');
-      return;
+      openPinUnlock('Local Note Vault', `Enter passcode to ${actionText}`);
+      return true;
     }
+    if (isCloudVaultLocked) {
+      setHubVisible(true);
+      return true;
+    }
+    return false;
+  };
+
+  const handleCardPress = (type: CardType) => {
+    if (guardLockedAccess('access local memories')) return;
     onNavigate(type);
   };
 
   const handleAddButtonPress = () => {
-    if (isPersonalLocked) {
-      openPinUnlock('Personal Vault', 'Enter passcode to add memories');
-      return;
-    }
+    if (guardLockedAccess('add memories')) return;
     setModalVisible(true);
   };
 
@@ -132,20 +135,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
     onNavigate(screenMap[type], true);
   };
 
-  const handleNotificationPress = () => {
-    setNotificationModalVisible(true);
-  };
+  const spacePillLabel =
+    activeSpace.type === 'personal'
+      ? 'Local Note • Offline'
+      : activeSpace.type === 'cloud_personal'
+      ? isCloudUnlocked
+        ? 'Cloud Personal • Synced'
+        : 'Cloud Personal • Locked'
+      : `${activeSpace.name} • Shared`;
 
-  const handleClosePermissionPrompt = async () => {
-    await StorageService.setLastNotificationPromptTime(Date.now());
-    setPermissionPromptVisible(false);
-    refreshAlertStatus();
-  };
-
-  const handlePermissionGranted = async () => {
-    setPermissionPromptVisible(false);
-    refreshAlertStatus();
-  };
+  const spacePillAccent = activeSpace.color || '#4ADE80';
 
   return (
     <View
@@ -157,31 +156,62 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
         },
       ]}
     >
-      {/* Top Header with subtle Space Switcher Pill */}
+      {/* Top Header with Mode/Cloud Hub Button */}
       <Header
         activeSpace={activeSpace}
         isPersonalLocked={isPersonalLocked}
         hasUnreadNotifications={hasUnreadAlerts}
-        onPressSpaceSwitcher={() => setSpaceSwitcherVisible(true)}
+        onPressSpaceSwitcher={() => setHubVisible(true)}
         onPressSearch={() => setSearchModalVisible(true)}
-        onPressNotifications={handleNotificationPress}
+        onPressNotifications={() => setNotificationModalVisible(true)}
         onPressSettings={() => setSettingsModalVisible(true)}
       />
 
-      {/* When Personal Vault is locked, show a subtle banner */}
-      {isPersonalLocked && (
+      {/* Centered Breathable Mode Pill (Fast Switcher) */}
+      <View style={styles.centerPillWrapper}>
+        <TouchableOpacity
+          style={[
+            styles.centerSpacePill,
+            {
+              borderColor: spacePillAccent + '60',
+              backgroundColor: spacePillAccent + '14',
+            },
+          ]}
+          activeOpacity={0.75}
+          onPress={() => setQuickPickerVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Active space: ${spacePillLabel}. Tap to switch space.`}
+        >
+          <Text style={styles.centerPillIcon}>{activeSpace.icon}</Text>
+          <Text style={[styles.centerPillText, { color: colors.WHITE }]} numberOfLines={1}>
+            {spacePillLabel}
+          </Text>
+          <Text style={[styles.centerPillArrow, { color: spacePillAccent }]}>▾</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Locked State Prompt */}
+      {(isPersonalLocked || isCloudVaultLocked) && (
         <TouchableOpacity
           style={styles.lockedVaultBanner}
           activeOpacity={0.8}
-          onPress={() => openPinUnlock('Personal Vault', 'Enter passcode to unlock')}
+          onPress={() =>
+            isPersonalLocked
+              ? openPinUnlock('Local Note Vault', 'Enter passcode to unlock')
+              : setHubVisible(true)
+          }
         >
           <View style={styles.lockedVaultIconCircle}>
-            <Text style={styles.lockedVaultEmoji}>🔒</Text>
+            <Text style={styles.lockedVaultEmoji}>{isPersonalLocked ? '🔒' : '☁️'}</Text>
           </View>
           <View style={styles.lockedVaultTextCol}>
-            <Text style={styles.lockedVaultTitle}>Personal Vault is Locked</Text>
+            <Text style={styles.lockedVaultTitle}>
+              {isPersonalLocked ? 'Local Vault is Locked' : 'Cloud Personal Locked'}
+            </Text>
             <Text style={styles.lockedVaultDesc}>
-              Tap to enter passcode and unlock private memories
+              {isPersonalLocked
+                ? 'Tap to enter PIN and view offline memories'
+                : 'Tap to enter Sync Passphrase and unlock cloud backup'}
             </Text>
           </View>
           <View style={styles.unlockPill}>
@@ -190,9 +220,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
         </TouchableOpacity>
       )}
 
-      {/* 2x2 Cards Grid - Clean & Spacious */}
+      {/* 2x2 Cards Grid */}
       <View style={[styles.gridContainer, { paddingHorizontal: horizontalPadding }]}>
-        {/* Row 1: Notes & Tasks */}
         <View style={[styles.row, { gap }]}>
           <MemoryCard
             type="notes"
@@ -212,7 +241,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
           />
         </View>
 
-        {/* Row 2: Events & Goals */}
         <View style={[styles.row, { gap }]}>
           <MemoryCard
             type="events"
@@ -238,20 +266,31 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
         <AddButton onPress={handleAddButtonPress} size={76} />
       </View>
 
-      {/* Global Universal Search Modal */}
       <SearchModal
         visible={searchModalVisible}
         onClose={() => setSearchModalVisible(false)}
         onNavigateToScreen={onNavigate}
       />
 
-      {/* Space Switcher Sheet (Personal Vault settings & Shared Circles) */}
-      <SpaceSwitcherModal
-        visible={spaceSwitcherVisible}
-        onClose={() => setSpaceSwitcherVisible(false)}
+      {/* Fast Space Switcher (Center Pill) */}
+      <SpaceQuickPickerModal
+        visible={quickPickerVisible}
+        onClose={() => setQuickPickerVisible(false)}
+        onOpenCreateCircle={() => setCreateCircleVisible(true)}
+        onOpenHub={() => setHubVisible(true)}
       />
 
-      {/* Pin Lock Modal */}
+      {/* Big Account, Cloud & Vault Hub (Top-Right Mode Button) */}
+      <SpaceSwitcherModal
+        visible={hubVisible}
+        onClose={() => setHubVisible(false)}
+      />
+
+      <CreateCircleModal
+        visible={createCircleVisible}
+        onClose={() => setCreateCircleVisible(false)}
+      />
+
       <PinLockModal
         visible={isPinModalVisible}
         mode={pinModalMode}
@@ -261,14 +300,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
         onSuccess={handleUnlockSuccess}
       />
 
-      {/* Quick Add Modal */}
       <AddModal
         visible={modalVisible}
         onClose={() => setModalVisible(false)}
         onSelectType={handleSelectCreateType}
       />
 
-      {/* In-App Notifications & Reminders Modal */}
       <NotificationModal
         visible={notificationModalVisible}
         onClose={() => {
@@ -279,28 +316,61 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
         onRefreshHomeScreen={refreshAlertStatus}
       />
 
-      {/* App Settings & Info Modal */}
       <SettingsModal
         visible={settingsModalVisible}
         onClose={() => setSettingsModalVisible(false)}
       />
 
-      {/* 2-Day Notification Permission Modal */}
       <NotificationPermissionModal
         visible={permissionPromptVisible}
-        onClose={handleClosePermissionPrompt}
-        onGranted={handlePermissionGranted}
+        onClose={async () => {
+          await StorageService.setLastNotificationPromptTime(Date.now());
+          setPermissionPromptVisible(false);
+          refreshAlertStatus();
+        }}
+        onGranted={() => {
+          setPermissionPromptVisible(false);
+          refreshAlertStatus();
+        }}
       />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
+  centerPillWrapper: {
+    alignItems: 'center',
+    paddingHorizontal: METRICS.paddingHorizontal,
+    marginTop: 2,
+    marginBottom: 4,
+  },
+  centerSpacePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1,
+    gap: 8,
+    maxWidth: '88%',
+  },
+  centerPillIcon: {
+    fontSize: 14,
+  },
+  centerPillText: {
+    fontSize: 13,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  centerPillArrow: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
   gridContainer: {
     flex: 1,
     justifyContent: 'center',
     gap: METRICS.cardGap,
-    paddingVertical: 12,
+    paddingVertical: 10,
   },
   row: {
     flexDirection: 'row',
@@ -322,7 +392,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     marginHorizontal: METRICS.paddingHorizontal,
     padding: 12,
-    marginBottom: 4,
+    marginTop: 4,
   },
   lockedVaultIconCircle: {
     width: 38,

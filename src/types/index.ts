@@ -1,4 +1,4 @@
-export type SpaceType = 'personal' | 'shared';
+export type SpaceType = 'personal' | 'cloud_personal' | 'shared';
 
 export interface SpaceMember {
   id: string;

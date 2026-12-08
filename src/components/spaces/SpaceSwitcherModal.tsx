@@ -3,11 +3,14 @@ import {
   Modal,
   View,
   Text,
+  TextInput,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
   Share,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSpaces } from '../../context/SpacesContext';
@@ -27,6 +30,8 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
     activeSpaceId,
     activeSpace,
     firebaseStatus,
+    isCloudUnlocked,
+    hasCloudBackup,
     isVaultUnlocked,
     vaultSettings,
     switchSpace,
@@ -34,12 +39,29 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
     openPinSetup,
     openPinChange,
     deleteCircle,
+    signInEmail,
+    signUpEmail,
+    signOutAccount,
+    unlockCloudVault,
     retryFirebaseAuth,
   } = useSpaces();
 
   const [createCircleVisible, setCreateCircleVisible] = useState(false);
 
+  // Account auth form state
+  const [showAuthForm, setShowAuthForm] = useState(false);
+  const [authMode, setAuthMode] = useState<'signup' | 'signin'>('signup');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+
+  // Cloud Personal & Keyring Passphrase state
+  const [passphrase, setPassphrase] = useState('');
+  const [unlockLoading, setUnlockLoading] = useState(false);
+
   const personalSpace = spaces.find((s) => s.id === 'personal');
+  const cloudSpace = spaces.find((s) => s.id === 'cloud_personal');
   const sharedCircles = spaces.filter((s) => s.type === 'shared');
 
   const handleSelectSpace = async (spaceId: string) => {
@@ -50,7 +72,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
   const handleLockNow = () => {
     lockVault();
     onClose();
-    Alert.alert('Vault Locked', 'Your personal space has been locked.');
+    Alert.alert('Vault Locked', 'Your offline Local Note space has been locked.');
   };
 
   const handleShareInviteCode = (circleName: string, code: string) => {
@@ -60,25 +82,68 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
   };
 
   const handleDeleteCircleConfirm = (id: string, name: string) => {
-    Alert.alert(
-      'Leave Circle?',
-      `Are you sure you want to leave or delete "${name}"?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Leave',
-          style: 'destructive',
-          onPress: async () => {
-            await deleteCircle(id);
-          },
-        },
-      ]
-    );
+    Alert.alert('Leave Circle?', `Are you sure you want to leave or delete "${name}"?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Leave', style: 'destructive', onPress: () => deleteCircle(id) },
+    ]);
+  };
+
+  const handleAuthSubmit = async () => {
+    if (!email.trim() || password.length < 6) {
+      Alert.alert('Invalid Input', 'Enter a valid email and a password of at least 6 characters.');
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      if (authMode === 'signup') {
+        await signUpEmail(email.trim(), password, displayName.trim() || undefined);
+        Alert.alert(
+          'Account Linked ✅',
+          'Your account is saved. Your Shared Circles and Cloud Personal now follow this account across devices.'
+        );
+      } else {
+        await signInEmail(email.trim(), password);
+        Alert.alert('Signed In ✅', 'Welcome back! Enter your Master Sync Passphrase below to unlock Cloud Personal & restore your circle keys.');
+      }
+      setShowAuthForm(false);
+      setEmail('');
+      setPassword('');
+      setDisplayName('');
+    } catch (err: any) {
+      Alert.alert('Account Error', err?.message || 'Could not authenticate.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleUnlockOrInitCloud = async () => {
+    if (passphrase.length < 6) {
+      Alert.alert('Passphrase Too Short', 'Use at least 6 characters for your Master Sync Passphrase.');
+      return;
+    }
+    setUnlockLoading(true);
+    try {
+      const res = await unlockCloudVault(passphrase);
+      setPassphrase('');
+      Alert.alert(
+        res.initialized ? 'Cloud E2EE Enabled 🔐' : 'Cloud & Keyring Restored 🔓',
+        res.initialized
+          ? 'Your Cloud Personal space and encrypted circle keyring backup are active.'
+          : `Cloud Personal unlocked and ${res.restoredCirclesCount} shared circle key(s) restored.`
+      );
+    } catch (err: any) {
+      Alert.alert('Unlock Failed', err?.message || 'Incorrect passphrase.');
+    } finally {
+      setUnlockLoading(false);
+    }
   };
 
   return (
     <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.overlay}
+      >
         <View
           style={[
             styles.container,
@@ -88,7 +153,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
           {/* Header */}
           <View style={styles.header}>
             <View>
-              <Text style={styles.headerTitle}>Switch Memory Space</Text>
+              <Text style={styles.headerTitle}>Memory Spaces</Text>
               <Text style={styles.headerSubtitle}>
                 Active: {activeSpace.icon} {activeSpace.name}
               </Text>
@@ -99,27 +164,21 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
           </View>
 
           <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
-            {/* PERSONAL SPACE SECTION */}
-            <Text style={styles.sectionHeading}>PERSONAL SPACE</Text>
+            {/* SECTION 1: PRIVATE (DEVICE ONLY) */}
+            <Text style={styles.sectionHeading}>PRIVATE (DEVICE ONLY)</Text>
             {personalSpace && (
-              <TouchableOpacity
+              <View
                 style={[
-                  styles.spaceCard,
-                  activeSpaceId === 'personal' && styles.spaceCardActive,
+                  styles.privateSectionCard,
+                  activeSpaceId === 'personal' && styles.privateCardActive,
                 ]}
-                activeOpacity={0.7}
-                onPress={() => handleSelectSpace('personal')}
               >
-                <View style={styles.spaceCardLeft}>
-                  <View
-                    style={[
-                      styles.spaceIconCircle,
-                      {
-                        backgroundColor: (personalSpace.color || '#4ADE80') + '20',
-                        borderColor: personalSpace.color || '#4ADE80',
-                      },
-                    ]}
-                  >
+                <TouchableOpacity
+                  style={styles.spaceCardRow}
+                  activeOpacity={0.75}
+                  onPress={() => handleSelectSpace('personal')}
+                >
+                  <View style={[styles.spaceIconCircle, styles.privateIconCircle]}>
                     <Text style={styles.spaceEmoji}>{personalSpace.icon}</Text>
                   </View>
                   <View style={styles.spaceInfo}>
@@ -132,70 +191,212 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
                       )}
                     </View>
                     <Text style={styles.spaceDesc}>
-                      {vaultSettings.isPinSet
-                        ? isVaultUnlocked
-                          ? '🔓 Unlocked for this session'
-                          : '🔒 PIN Protected'
-                        : '🔒 Private local vault'}
+                      100% offline • No server • {vaultSettings.isPinSet ? (isVaultUnlocked ? 'PIN Unlocked' : 'PIN Locked') : 'No PIN set'}
                     </Text>
                   </View>
-                </View>
-              </TouchableOpacity>
-            )}
+                </TouchableOpacity>
 
-            {/* Vault Security Actions Card */}
-            <View style={styles.vaultSecurityCard}>
-              <View style={styles.vaultSecurityLeft}>
-                <Text style={styles.vaultSecurityTitle}>
-                  {vaultSettings.isPinSet ? 'Vault Protection Active' : 'Protect with Passcode'}
-                </Text>
-                <Text style={styles.vaultSecurityDesc}>
-                  {vaultSettings.isPinSet
-                    ? isVaultUnlocked
-                      ? 'Passcode configured. Vault locks on exit.'
-                      : 'Vault is currently locked.'
-                    : 'Set a 4-digit PIN to secure your personal memories.'}
-                </Text>
-              </View>
-
-              <View style={styles.vaultSecurityBtns}>
-                {vaultSettings.isPinSet ? (
-                  <>
-                    {isVaultUnlocked && (
+                <View style={styles.vaultSecurityBtns}>
+                  {vaultSettings.isPinSet ? (
+                    <>
+                      {isVaultUnlocked && (
+                        <TouchableOpacity
+                          style={[styles.smallActionBtn, styles.lockBtn]}
+                          onPress={handleLockNow}
+                        >
+                          <Text style={styles.lockBtnText}>Lock Now</Text>
+                        </TouchableOpacity>
+                      )}
                       <TouchableOpacity
-                        style={[styles.smallActionBtn, styles.lockBtn]}
-                        onPress={handleLockNow}
+                        style={styles.smallActionBtn}
+                        onPress={() => {
+                          onClose();
+                          openPinChange();
+                        }}
                       >
-                        <Text style={styles.lockBtnText}>Lock Now</Text>
+                        <Text style={styles.smallActionBtnText}>Change PIN</Text>
                       </TouchableOpacity>
-                    )}
+                    </>
+                  ) : (
                     <TouchableOpacity
-                      style={styles.smallActionBtn}
+                      style={[styles.smallActionBtn, styles.setupPinBtn]}
                       onPress={() => {
                         onClose();
-                        openPinChange();
+                        openPinSetup();
                       }}
                     >
-                      <Text style={styles.smallActionBtnText}>Change PIN</Text>
+                      <Text style={styles.setupPinBtnText}>Set Local PIN</Text>
                     </TouchableOpacity>
-                  </>
-                ) : (
+                  )}
+                </View>
+              </View>
+            )}
+
+            {/* SECTION 2: PUBLIC (CLOUD SYNCED) */}
+            <Text style={[styles.sectionHeading, { marginTop: 18 }]}>PUBLIC (CLOUD SYNCED)</Text>
+
+            {/* Account & Recovery Card */}
+            <View style={styles.accountCard}>
+              <View style={styles.accountHeaderRow}>
+                <View style={styles.accountTextCol}>
+                  <Text style={styles.accountTitle}>
+                    {!firebaseStatus.configured
+                      ? '⚪ Cloud Not Configured'
+                      : firebaseStatus.error
+                      ? '🔴 Sync Connection Error'
+                      : firebaseStatus.isAnonymous
+                      ? '👤 Guest Device Session'
+                      : `✅ ${firebaseStatus.email}`}
+                  </Text>
+                  <Text style={styles.accountSub}>
+                    {firebaseStatus.error
+                      ? firebaseStatus.error
+                      : firebaseStatus.isAnonymous
+                      ? 'Save your email so your Cloud notes & 5 circles restore on reinstall'
+                      : `Account UID: ${firebaseStatus.uid?.slice(0, 10)}...`}
+                  </Text>
+                </View>
+
+                {firebaseStatus.error ? (
+                  <TouchableOpacity style={styles.smallActionBtn} onPress={retryFirebaseAuth}>
+                    <Text style={styles.smallActionBtnText}>Retry</Text>
+                  </TouchableOpacity>
+                ) : firebaseStatus.isAnonymous ? (
                   <TouchableOpacity
-                    style={[styles.smallActionBtn, styles.setupPinBtn]}
-                    onPress={() => {
-                      onClose();
-                      openPinSetup();
-                    }}
+                    style={[styles.smallActionBtn, styles.blueBtn]}
+                    onPress={() => setShowAuthForm((v) => !v)}
                   >
-                    <Text style={styles.setupPinBtnText}>Set PIN</Text>
+                    <Text style={styles.blueBtnText}>{showAuthForm ? 'Close' : 'Sign In'}</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity style={styles.smallActionBtn} onPress={signOutAccount}>
+                    <Text style={styles.smallActionBtnText}>Sign Out</Text>
                   </TouchableOpacity>
                 )}
               </View>
+
+              {showAuthForm && (
+                <View style={styles.inlineForm}>
+                  <View style={styles.authModeRow}>
+                    <TouchableOpacity
+                      style={[styles.authModeTab, authMode === 'signup' && styles.authModeTabActive]}
+                      onPress={() => setAuthMode('signup')}
+                    >
+                      <Text style={styles.authModeText}>Link / Create Account</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.authModeTab, authMode === 'signin' && styles.authModeTabActive]}
+                      onPress={() => setAuthMode('signin')}
+                    >
+                      <Text style={styles.authModeText}>Existing Login</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {authMode === 'signup' && (
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Your Name (shown to circle members)"
+                      placeholderTextColor={colors.TEXT_MUTED}
+                      value={displayName}
+                      onChangeText={setDisplayName}
+                    />
+                  )}
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Email address"
+                    placeholderTextColor={colors.TEXT_MUTED}
+                    value={email}
+                    onChangeText={setEmail}
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                  />
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Password (min 6 chars)"
+                    placeholderTextColor={colors.TEXT_MUTED}
+                    value={password}
+                    onChangeText={setPassword}
+                    secureTextEntry
+                  />
+                  <TouchableOpacity
+                    style={[styles.primaryActionBtn, authLoading && { opacity: 0.6 }]}
+                    onPress={handleAuthSubmit}
+                    disabled={authLoading}
+                  >
+                    <Text style={styles.primaryActionText}>
+                      {authLoading
+                        ? 'Please wait...'
+                        : authMode === 'signup'
+                        ? 'Save Account & Keep Circles'
+                        : 'Sign In to Account'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
 
-            {/* SHARED CIRCLES SECTION */}
+            {/* Cloud Personal Space + Master Sync Passphrase */}
+            {cloudSpace && (
+              <View
+                style={[
+                  styles.spaceCard,
+                  activeSpaceId === 'cloud_personal' && styles.cloudCardActive,
+                ]}
+              >
+                <TouchableOpacity
+                  style={styles.spaceCardRow}
+                  activeOpacity={0.75}
+                  onPress={() => handleSelectSpace('cloud_personal')}
+                >
+                  <View style={[styles.spaceIconCircle, styles.cloudIconCircle]}>
+                    <Text style={styles.spaceEmoji}>{cloudSpace.icon}</Text>
+                  </View>
+                  <View style={styles.spaceInfo}>
+                    <View style={styles.titleRow}>
+                      <Text style={styles.spaceName}>{cloudSpace.name}</Text>
+                      {activeSpaceId === 'cloud_personal' && (
+                        <View style={styles.cloudActivePill}>
+                          <Text style={styles.cloudActivePillText}>ACTIVE</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={styles.spaceDesc}>
+                      {isCloudUnlocked
+                        ? '🔐 Unlocked • Encrypted sync & circle backup active'
+                        : hasCloudBackup
+                        ? '🔑 Locked • Enter Master Passphrase to restore cloud'
+                        : 'Set 1 Master Passphrase to sync personal notes & circle keys'}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
+                {!isCloudUnlocked && (
+                  <View style={styles.passphraseRow}>
+                    <TextInput
+                      style={[styles.input, { flex: 1, marginTop: 0 }]}
+                      placeholder={hasCloudBackup ? 'Enter Master Sync Passphrase' : 'Create Master Sync Passphrase (6+ chars)'}
+                      placeholderTextColor={colors.TEXT_MUTED}
+                      value={passphrase}
+                      onChangeText={setPassphrase}
+                      secureTextEntry
+                    />
+                    <TouchableOpacity
+                      style={[styles.unlockBtn, unlockLoading && { opacity: 0.6 }]}
+                      onPress={handleUnlockOrInitCloud}
+                      disabled={unlockLoading}
+                    >
+                      <Text style={styles.unlockBtnText}>
+                        {unlockLoading ? '...' : hasCloudBackup ? 'Unlock' : 'Enable'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+            )}
+
+            {/* Shared Circles List */}
             <View style={styles.sharedSectionHeader}>
-              <Text style={styles.sectionHeading}>SHARED CIRCLES (E2EE)</Text>
+              <Text style={styles.sectionHeading}>SHARED CIRCLES (E2EE GROUPS)</Text>
               <TouchableOpacity
                 style={styles.addCircleHeaderBtn}
                 onPress={() => setCreateCircleVisible(true)}
@@ -204,40 +405,18 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
               </TouchableOpacity>
             </View>
 
-            {/* Live Cloud Sync Diagnostic Pill */}
-            <TouchableOpacity
-              style={[
-                styles.cloudStatusPill,
-                firebaseStatus.error || !firebaseStatus.uid
-                  ? styles.cloudStatusError
-                  : styles.cloudStatusOk,
-              ]}
-              activeOpacity={0.75}
-              onPress={retryFirebaseAuth}
-            >
-              <Text style={styles.cloudStatusText}>
-                {!firebaseStatus.configured
-                  ? '⚪ Local Mode (Add Firebase keys to .env)'
-                  : firebaseStatus.error
-                  ? `🔴 Sync Error: ${firebaseStatus.error} (Tap to retry)`
-                  : firebaseStatus.uid
-                  ? `🟢 Cloud E2EE Connected • ID: ${firebaseStatus.uid.slice(0, 8)}...`
-                  : '🟡 Connecting to Firebase...'}
-              </Text>
-            </TouchableOpacity>
-
             {sharedCircles.length === 0 ? (
               <View style={styles.emptyCirclesCard}>
                 <Text style={styles.emptyCirclesEmoji}>👨‍👩‍👧</Text>
                 <Text style={styles.emptyCirclesTitle}>No shared circles yet</Text>
                 <Text style={styles.emptyCirclesDesc}>
-                  Create a circle for family, partner, or friends to share goals and notes together.
+                  Create an encrypted circle for family or friends, or join with an invite code + password.
                 </Text>
                 <TouchableOpacity
                   style={styles.createFirstBtn}
                   onPress={() => setCreateCircleVisible(true)}
                 >
-                  <Text style={styles.createFirstBtnText}>Create or Join Circle</Text>
+                  <Text style={styles.createFirstBtnText}>+ Create or Join Circle</Text>
                 </TouchableOpacity>
               </View>
             ) : (
@@ -246,7 +425,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
                 return (
                   <TouchableOpacity
                     key={circle.id}
-                    style={[styles.spaceCard, isActive && styles.spaceCardActive]}
+                    style={[styles.spaceCard, styles.spaceCardRow, isActive && styles.cloudCardActive]}
                     activeOpacity={0.7}
                     onPress={() => handleSelectSpace(circle.id)}
                   >
@@ -266,19 +445,16 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
                         <View style={styles.titleRow}>
                           <Text style={styles.spaceName}>{circle.name}</Text>
                           {isActive && (
-                            <View style={styles.activePill}>
-                              <Text style={styles.activePillText}>ACTIVE</Text>
+                            <View style={styles.cloudActivePill}>
+                              <Text style={styles.cloudActivePillText}>ACTIVE</Text>
                             </View>
                           )}
                         </View>
                         <Text style={styles.spaceDesc}>
-                          {circle.description || `${circle.members?.length || 2} members`}
+                          {circle.description || `${circle.members?.length || 1} member(s)`}
                         </Text>
                         {circle.inviteCode && (
-                          <View style={styles.inviteCodeRow}>
-                            <Text style={styles.inviteCodeLabel}>Code: </Text>
-                            <Text style={styles.inviteCodeValue}>{circle.inviteCode}</Text>
-                          </View>
+                          <Text style={styles.inviteCodeText}>Code: {circle.inviteCode}</Text>
                         )}
                       </View>
                     </View>
@@ -306,24 +482,22 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
               })
             )}
 
-            {/* Bottom Add Circle Button */}
             {sharedCircles.length > 0 && (
               <TouchableOpacity
                 style={styles.bottomAddBtn}
                 onPress={() => setCreateCircleVisible(true)}
               >
-                <Text style={styles.bottomAddBtnText}>+ Create or Join Another Circle</Text>
+                <Text style={styles.bottomAddBtnText}>+ Create or Join Circle</Text>
               </TouchableOpacity>
             )}
           </ScrollView>
 
-          {/* Create / Join Modal */}
           <CreateCircleModal
             visible={createCircleVisible}
             onClose={() => setCreateCircleVisible(false)}
           />
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -331,11 +505,11 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    backgroundColor: 'rgba(0, 0, 0, 0.78)',
     justifyContent: 'flex-end',
   },
   container: {
-    maxHeight: '88%',
+    height: '90%',
     backgroundColor: colors.BACKGROUND_DARK,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
@@ -352,8 +526,8 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.BORDER_ROW,
   },
   headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
+    fontSize: 21,
+    fontWeight: '800',
     color: colors.WHITE,
   },
   headerSubtitle: {
@@ -365,68 +539,46 @@ const styles = StyleSheet.create({
     padding: 6,
   },
   scroll: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 24,
+    paddingHorizontal: 18,
+    paddingTop: 14,
   },
   sectionHeading: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
     color: colors.TEXT_MUTED,
     letterSpacing: 1,
-    marginBottom: 10,
-    marginTop: 6,
+    marginBottom: 8,
+    marginTop: 4,
   },
-  sharedSectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 18,
-    marginBottom: 10,
+  privateSectionCard: {
+    backgroundColor: colors.CARD_CONTAINER_BG,
+    borderWidth: 1.5,
+    borderColor: colors.BORDER_SUBTLE,
+    borderRadius: 16,
+    padding: 14,
+    gap: 12,
   },
-  addCircleHeaderBtn: {
-    paddingVertical: 2,
-    paddingHorizontal: 8,
-  },
-  addCircleHeaderBtnText: {
-    color: '#60A5FA',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  cloudStatusPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 10,
-    borderWidth: 1,
-    marginBottom: 10,
-  },
-  cloudStatusOk: {
-    backgroundColor: 'rgba(74, 222, 128, 0.08)',
-    borderColor: 'rgba(74, 222, 128, 0.3)',
-  },
-  cloudStatusError: {
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
-    borderColor: 'rgba(239, 68, 68, 0.35)',
-  },
-  cloudStatusText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.WHITE,
+  privateCardActive: {
+    borderColor: '#4ADE80',
+    backgroundColor: 'rgba(74, 222, 128, 0.07)',
   },
   spaceCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
     backgroundColor: colors.CARD_CONTAINER_BG,
     borderWidth: 1.5,
     borderColor: colors.BORDER_SUBTLE,
     borderRadius: 16,
     padding: 14,
     marginBottom: 10,
+    gap: 10,
   },
-  spaceCardActive: {
-    borderColor: '#4ADE80',
-    backgroundColor: 'rgba(74, 222, 128, 0.08)',
+  cloudCardActive: {
+    borderColor: '#60A5FA',
+    backgroundColor: 'rgba(96, 165, 250, 0.08)',
+  },
+  spaceCardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   spaceCardLeft: {
     flexDirection: 'row',
@@ -435,16 +587,24 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   spaceIconCircle: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
+  privateIconCircle: {
+    backgroundColor: 'rgba(74, 222, 128, 0.16)',
+    borderColor: '#4ADE80',
+  },
+  cloudIconCircle: {
+    backgroundColor: 'rgba(96, 165, 250, 0.16)',
+    borderColor: '#60A5FA',
+  },
   spaceEmoji: {
-    fontSize: 22,
+    fontSize: 20,
   },
   spaceInfo: {
     flex: 1,
@@ -471,65 +631,30 @@ const styles = StyleSheet.create({
     color: '#4ADE80',
     fontSize: 9,
     fontWeight: '800',
-    letterSpacing: 0.5,
+  },
+  cloudActivePill: {
+    backgroundColor: 'rgba(96, 165, 250, 0.2)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#60A5FA',
+  },
+  cloudActivePillText: {
+    color: '#60A5FA',
+    fontSize: 9,
+    fontWeight: '800',
   },
   spaceDesc: {
-    fontSize: 13,
-    color: colors.TEXT_MUTED,
-    marginTop: 3,
-  },
-  inviteCodeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  inviteCodeLabel: {
-    fontSize: 12,
-    color: colors.TEXT_MUTED,
-  },
-  inviteCodeValue: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#60A5FA',
-    letterSpacing: 0.5,
-  },
-  circleActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  circleActionIcon: {
-    padding: 6,
-  },
-  shareEmoji: {
-    fontSize: 16,
-  },
-  deleteEmoji: {
-    fontSize: 14,
-    color: colors.TEXT_MUTED,
-    fontWeight: '700',
-  },
-  vaultSecurityCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    borderWidth: 1,
-    borderColor: colors.BORDER_SUBTLE,
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 8,
-  },
-  vaultSecurityLeft: {
-    marginBottom: 10,
-  },
-  vaultSecurityTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.WHITE,
-  },
-  vaultSecurityDesc: {
     fontSize: 12,
     color: colors.TEXT_MUTED,
     marginTop: 2,
-    lineHeight: 16,
+  },
+  inviteCodeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#60A5FA',
+    marginTop: 4,
   },
   vaultSecurityBtns: {
     flexDirection: 'row',
@@ -567,47 +692,182 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  blueBtn: {
+    backgroundColor: 'rgba(96, 165, 250, 0.2)',
+    borderWidth: 1,
+    borderColor: '#60A5FA',
+  },
+  blueBtnText: {
+    color: '#60A5FA',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  accountCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: 1,
+    borderColor: colors.BORDER_SUBTLE,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 10,
+  },
+  accountHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  accountTextCol: {
+    flex: 1,
+  },
+  accountTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.WHITE,
+  },
+  accountSub: {
+    fontSize: 11,
+    color: colors.TEXT_MUTED,
+    marginTop: 2,
+  },
+  inlineForm: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.BORDER_ROW,
+  },
+  authModeRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  authModeTab: {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: colors.CANCEL_BUTTON_BG,
+    alignItems: 'center',
+  },
+  authModeTabActive: {
+    backgroundColor: 'rgba(96, 165, 250, 0.25)',
+    borderWidth: 1,
+    borderColor: '#60A5FA',
+  },
+  authModeText: {
+    color: colors.WHITE,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  input: {
+    backgroundColor: colors.BACKGROUND_DARK,
+    borderWidth: 1,
+    borderColor: colors.BORDER_SUBTLE,
+    borderRadius: 10,
+    color: colors.WHITE,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 13,
+    marginTop: 8,
+  },
+  primaryActionBtn: {
+    backgroundColor: '#3B82F6',
+    borderRadius: 10,
+    paddingVertical: 11,
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  primaryActionText: {
+    color: colors.WHITE,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  passphraseRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  unlockBtn: {
+    backgroundColor: '#3B82F6',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  unlockBtnText: {
+    color: colors.WHITE,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  sharedSectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  addCircleHeaderBtn: {
+    paddingVertical: 2,
+    paddingHorizontal: 8,
+  },
+  addCircleHeaderBtnText: {
+    color: '#60A5FA',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  circleActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  circleActionIcon: {
+    padding: 6,
+  },
+  shareEmoji: {
+    fontSize: 16,
+  },
+  deleteEmoji: {
+    fontSize: 14,
+    color: colors.TEXT_MUTED,
+    fontWeight: '700',
+  },
   emptyCirclesCard: {
     backgroundColor: colors.CARD_CONTAINER_BG,
     borderRadius: 16,
-    padding: 24,
+    padding: 20,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: colors.BORDER_SUBTLE,
-    marginVertical: 4,
+    marginBottom: 24,
   },
   emptyCirclesEmoji: {
-    fontSize: 36,
-    marginBottom: 8,
-  },
-  emptyCirclesTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.WHITE,
+    fontSize: 32,
     marginBottom: 6,
   },
+  emptyCirclesTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.WHITE,
+    marginBottom: 4,
+  },
   emptyCirclesDesc: {
-    fontSize: 13,
+    fontSize: 12,
     color: colors.TEXT_MUTED,
     textAlign: 'center',
-    lineHeight: 18,
-    marginBottom: 16,
+    lineHeight: 17,
+    marginBottom: 14,
   },
   createFirstBtn: {
-    backgroundColor: '#60A5FA',
-    paddingHorizontal: 18,
+    backgroundColor: '#3B82F6',
+    paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 10,
   },
   createFirstBtnText: {
     color: colors.WHITE,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
   },
   bottomAddBtn: {
     paddingVertical: 14,
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 28,
   },
   bottomAddBtnText: {
     color: '#60A5FA',
@@ -615,4 +875,3 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
-

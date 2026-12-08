@@ -104,7 +104,7 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
         onBack={onBack}
       />
 
-      {activeSpace.type === 'shared' && (
+      {activeSpace.type !== 'personal' && (
         <View
           style={[
             styles.spaceBanner,
@@ -121,7 +121,7 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
               { color: activeSpace.color || colors.NOTES_GLOW },
             ]}
           >
-            {activeSpace.name} (Shared Circle)
+            {activeSpace.name} ({activeSpace.type === 'shared' ? 'Shared Circle' : 'Cloud Synced'})
           </Text>
         </View>
       )}

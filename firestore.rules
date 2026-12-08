@@ -61,6 +61,25 @@ service cloud.firestore {
       }
     }
 
+    match /users/{uid} {
+      match /profile/{docId} {
+        allow read, write: if isSignedIn() && request.auth.uid == uid;
+      }
+
+      match /{col}/{itemId} {
+        allow read, delete: if col in ['notes', 'tasks', 'events', 'goals'] &&
+          isSignedIn() && request.auth.uid == uid;
+
+        allow create: if col in ['notes', 'tasks', 'events', 'goals'] &&
+          isSignedIn() && request.auth.uid == uid &&
+          request.resource.data.createdBy.id == uid;
+
+        allow update: if col in ['notes', 'tasks', 'events', 'goals'] &&
+          isSignedIn() && request.auth.uid == uid &&
+          request.resource.data.createdBy.id == resource.data.createdBy.id;
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

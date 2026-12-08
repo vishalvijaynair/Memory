@@ -115,7 +115,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
         onBack={onBack}
       />
 
-      {activeSpace.type === 'shared' && (
+      {activeSpace.type !== 'personal' && (
         <View
           style={[
             styles.spaceBanner,
@@ -132,7 +132,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
               { color: activeSpace.color || colors.GOALS_GLOW },
             ]}
           >
-            {activeSpace.name} (Shared Goals)
+            {activeSpace.name} ({activeSpace.type === 'shared' ? 'Shared Goals' : 'Cloud Synced'})
           </Text>
         </View>
       )}

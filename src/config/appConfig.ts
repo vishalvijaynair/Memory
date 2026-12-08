@@ -21,6 +21,7 @@ export interface AppConfig {
   aboutApp: {
     title: string;
     paragraphs: string[];
+    spacesGuide: { icon: string; title: string; desc: string }[];
   };
   privacyPolicy: {
     title: string;
@@ -32,29 +33,47 @@ export interface AppConfig {
 
 export const APP_CONFIG: AppConfig = {
   appName: 'Memory',
-  versionName: '1.0.3',
-  versionCode: 3,
-  buildNumber: '2026.09.25',
+  versionName: '2.0.0',
+  versionCode: 4,
+  buildNumber: '2026.12.08',
   developer: 'Vishal V Nair',
-  tagline: 'Your Offline-First Personal Productivity Hub',
+  tagline: 'Private Local Vault & End-to-End Encrypted Shared Spaces',
 
   aboutApp: {
     title: 'Why Memory?',
     paragraphs: [
-      'Memory was built to solve a simple problem: keeping your thoughts, tasks, events, and goals in one unified place without distractions or clutter.',
-      'It focuses on speed, simplicity, and a dark-mode first design to give you complete control over your daily productivity.',
-      'With robust background alarms, Memory ensures you never miss a deadline, even when your phone is locked or the app is closed.',
+      'Memory brings your notes, tasks, events, and goals into one fast, dark-mode space — while giving you complete control over what stays strictly on your phone and what syncs with the people you trust.',
+      'By default, Memory opens directly in your offline Local Note vault with zero forced sign-ins or trackers.',
+      'Whenever you want multi-device backup or group collaboration, switch to Cloud Personal or create an encrypted Shared Circle.',
+    ],
+    spacesGuide: [
+      {
+        icon: '🔒',
+        title: 'Local Note (Device Only)',
+        desc: '100% offline in device storage with optional 4-digit PIN auto-lock. Never sent to any server.',
+      },
+      {
+        icon: '☁️',
+        title: 'Cloud Personal (E2EE Sync)',
+        desc: 'Backed up across your devices under your account and locked with your Master Sync Passphrase.',
+      },
+      {
+        icon: '👥',
+        title: 'Shared Circles (Friends & Family)',
+        desc: 'Real-time collaborative notes, tasks, events, and goals protected by an invite code, circle password, and AES-256 encryption.',
+      },
     ],
   },
 
   privacyPolicy: {
-    title: 'Privacy & Data Ownership',
+    title: 'Privacy & Zero-Knowledge Security',
     summary:
-      'Memory is an offline-first app. Your data is yours alone.',
+      'Your Local Note never leaves your device, and all Cloud & Shared Circle memories are encrypted on-device before syncing.',
     points: [
-      '100% Local Storage: Everything stays on your device.',
-      'No Tracking: We don’t use analytics or tracking SDKs.',
-      'No Cloud Sync: Your data is never sent to any external servers.',
+      'Local Note Stays Offline: Personal offline memories are never uploaded to Firebase or external servers.',
+      'End-to-End Encrypted Cloud: Cloud Personal and Shared Circle titles, notes, tasks, events, and goals are encrypted with AES-256-CBC + HMAC-SHA256 before leaving your phone.',
+      'Zero Plaintext on Server: Encryption keys are derived via PBKDF2 from your passphrase and stored only in your device keyring (or backed up encrypted under your Master Passphrase).',
+      'No Ads or Analytics Tracking: Memory never tracks behavior or sells personal data.',
     ],
   },
 
@@ -63,6 +82,16 @@ export const APP_CONFIG: AppConfig = {
       name: 'React Native',
       version: '0.87.1',
       description: 'High-performance native mobile engine with Fabric & Bridgeless architecture',
+    },
+    {
+      name: 'firebase',
+      version: '13.4.0',
+      description: 'Authentication & Cloud Firestore real-time sync with offline persistence',
+    },
+    {
+      name: 'crypto-js',
+      version: '4.2.0',
+      description: 'Client-side PBKDF2 key derivation, AES-256 encryption, and HMAC-SHA256 integrity verification',
     },
     {
       name: '@notifee/react-native',
@@ -76,17 +105,17 @@ export const APP_CONFIG: AppConfig = {
     },
     {
       name: '@react-native-async-storage/async-storage',
-      version: '2.1.2',
-      description: 'Persistent on-device key-value storage engine',
+      version: '3.1.1',
+      description: 'Persistent on-device key-value storage engine for Local Vault & offline caching',
     },
     {
       name: 'react-native-safe-area-context',
-      version: '5.6.2',
+      version: '5.5.2',
       description: 'Edge-to-edge layout management across modern mobile screens',
     },
     {
       name: 'react-native-svg',
-      version: '15.15.1',
+      version: '15.15.5',
       description: 'Scalable vector icons and crisp visual elements',
     },
   ],

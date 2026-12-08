@@ -11,7 +11,7 @@ import { BellIcon } from './icons/BellIcon';
 import { SettingsIcon } from './icons/SettingsIcon';
 import { SearchIcon } from './icons/SearchIcon';
 import colors from '../constants/colors';
-import { typography, commonStyles } from '../constants/styles';
+import { typography } from '../constants/styles';
 import { Space } from '../types';
 
 const AppLogo = require('../assets/images/app_logo.png');
@@ -43,6 +43,15 @@ export const Header: React.FC<HeaderProps> = ({
     }
   };
 
+  const isLocal = !activeSpace || activeSpace.type === 'personal';
+  const modeRingColor = isLocal
+    ? isPersonalLocked
+      ? '#EF4444'
+      : '#4ADE80'
+    : activeSpace?.color || '#60A5FA';
+
+  const modeGlyph = isLocal ? '🔒' : activeSpace?.type === 'shared' ? '👥' : '☁️';
+
   return (
     <View style={styles.container}>
       <View style={styles.brandContainer}>
@@ -53,69 +62,35 @@ export const Header: React.FC<HeaderProps> = ({
           accessibilityRole="image"
           accessibilityLabel="Memory App Logo"
         />
-        <View style={styles.brandTextColumn}>
-          <Text
-            style={typography.headerTitle}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.7}
-          >
-            Memory
-          </Text>
-          {onPressSpaceSwitcher && activeSpace && (
-            <TouchableOpacity
-              style={[
-                styles.spacePill,
-                {
-                  borderColor:
-                    activeSpace.type === 'shared'
-                      ? (activeSpace.color || '#60A5FA') + '50'
-                      : isPersonalLocked
-                      ? 'rgba(239, 68, 68, 0.4)'
-                      : 'rgba(255, 255, 255, 0.12)',
-                  backgroundColor:
-                    activeSpace.type === 'shared'
-                      ? (activeSpace.color || '#60A5FA') + '15'
-                      : isPersonalLocked
-                      ? 'rgba(239, 68, 68, 0.12)'
-                      : 'rgba(255, 255, 255, 0.06)',
-                },
-              ]}
-              onPress={onPressSpaceSwitcher}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel={`Current space: ${activeSpace.name}. Tap to switch space.`}
-            >
-              <Text style={styles.spacePillIcon}>
-                {activeSpace.type === 'personal'
-                  ? isPersonalLocked
-                    ? '🔒'
-                    : '👤'
-                  : activeSpace.icon}
-              </Text>
-              <Text
-                style={[
-                  styles.spacePillText,
-                  {
-                    color:
-                      activeSpace.type === 'shared'
-                        ? activeSpace.color || colors.WHITE
-                        : isPersonalLocked
-                        ? '#EF4444'
-                        : colors.WHITE,
-                  },
-                ]}
-                numberOfLines={1}
-              >
-                {activeSpace.name}
-              </Text>
-              <Text style={styles.spacePillArrow}>▾</Text>
-            </TouchableOpacity>
-          )}
-        </View>
+        <Text
+          style={typography.headerTitle}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+        >
+          Memory
+        </Text>
       </View>
 
       <View style={styles.actionsContainer}>
+        {onPressSpaceSwitcher && (
+          <TouchableOpacity
+            style={[
+              styles.headerButton,
+              {
+                borderColor: modeRingColor + '85',
+                backgroundColor: modeRingColor + '16',
+              },
+            ]}
+            onPress={onPressSpaceSwitcher}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Open Memory Spaces and Account Hub"
+          >
+            <Text style={styles.modeButtonIcon}>{modeGlyph}</Text>
+          </TouchableOpacity>
+        )}
+
         {onPressSearch && (
           <TouchableOpacity
             style={styles.headerButton}
@@ -124,7 +99,7 @@ export const Header: React.FC<HeaderProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Search memories"
           >
-            <SearchIcon size={21} color={colors.WHITE} />
+            <SearchIcon size={20} color={colors.WHITE} />
           </TouchableOpacity>
         )}
 
@@ -136,7 +111,7 @@ export const Header: React.FC<HeaderProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Settings"
           >
-            <SettingsIcon size={21} color={colors.WHITE} />
+            <SettingsIcon size={20} color={colors.WHITE} />
           </TouchableOpacity>
         )}
 
@@ -147,7 +122,7 @@ export const Header: React.FC<HeaderProps> = ({
           accessibilityRole="button"
           accessibilityLabel="Notifications"
         >
-          <BellIcon size={21} color={colors.WHITE} />
+          <BellIcon size={20} color={colors.WHITE} />
           {hasUnreadNotifications && <View style={styles.notificationDot} />}
         </TouchableOpacity>
       </View>
@@ -162,59 +137,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 22,
     paddingTop: 8,
-    paddingBottom: 16,
+    paddingBottom: 10,
   },
   brandContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
     flexShrink: 1,
-    marginRight: 12,
+    marginRight: 10,
     gap: 10,
   },
   logoImage: {
-    width: 44,
-    height: 44,
+    width: 42,
+    height: 42,
     flexShrink: 0,
-  },
-  brandTextColumn: {
-    justifyContent: 'center',
-    flexShrink: 1,
-  },
-  spacePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 8,
-    borderWidth: 1,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    marginTop: 2,
-    alignSelf: 'flex-start',
-    gap: 4,
-  },
-  spacePillIcon: {
-    fontSize: 11,
-  },
-  spacePillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    maxWidth: 120,
-  },
-  spacePillArrow: {
-    fontSize: 10,
-    color: colors.TEXT_MUTED,
-    marginLeft: 1,
   },
   actionsContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     flexShrink: 0,
-    gap: 10,
+    gap: 8,
   },
   headerButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.BELL_BG,
     justifyContent: 'center',
     alignItems: 'center',
@@ -222,10 +169,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.BORDER_MODAL,
   },
+  modeButtonIcon: {
+    fontSize: 17,
+  },
   notificationDot: {
     position: 'absolute',
-    top: 9,
-    right: 10,
+    top: 8,
+    right: 9,
     width: 8,
     height: 8,
     borderRadius: 4,

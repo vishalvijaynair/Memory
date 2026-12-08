@@ -4,6 +4,7 @@ import { AuthorInfo, Space, VaultSettings } from '../types';
 import {
   StorageService,
   DEFAULT_PERSONAL_SPACE,
+  DEFAULT_CLOUD_SPACE,
   DEFAULT_SPACES,
   DEFAULT_VAULT_SETTINGS,
 } from '../services/storage';
@@ -11,10 +12,14 @@ import { AuthService, UserAccount } from '../services/firebase/authService';
 import { isFirebaseConfigured } from '../services/firebase/firebaseConfig';
 import { SpacesSyncService } from '../services/firebase/spacesSyncService';
 import { ItemsSyncService } from '../services/firebase/itemsSyncService';
+import { UserVaultSyncService, CLOUD_PERSONAL_SPACE_ID } from '../services/firebase/userVaultSyncService';
+import { CircleCrypto } from '../services/crypto/circleCrypto';
 
 export interface FirebaseConnectionStatus {
   configured: boolean;
   uid: string | null;
+  email: string | null;
+  isAnonymous: boolean;
   error: string | null;
 }
 
@@ -24,6 +29,8 @@ interface SpacesContextType {
   activeSpace: Space;
   currentUser: UserAccount | null;
   firebaseStatus: FirebaseConnectionStatus;
+  isCloudUnlocked: boolean;
+  hasCloudBackup: boolean;
   isVaultUnlocked: boolean;
   vaultSettings: VaultSettings;
   isPinModalVisible: boolean;
@@ -49,6 +56,10 @@ interface SpacesContextType {
   }) => Promise<Space>;
   joinCircleWithCode: (code: string, password: string) => Promise<Space>;
   deleteCircle: (spaceId: string) => Promise<void>;
+  signInEmail: (email: string, password: string) => Promise<UserAccount>;
+  signUpEmail: (email: string, password: string, displayName?: string) => Promise<UserAccount>;
+  signOutAccount: () => Promise<void>;
+  unlockCloudVault: (passphrase: string) => Promise<{ restoredCirclesCount: number; initialized: boolean }>;
   refreshSpaces: () => Promise<void>;
   refreshVaultSettings: () => Promise<void>;
   retryFirebaseAuth: () => Promise<void>;
@@ -58,9 +69,13 @@ const SpacesContext = createContext<SpacesContextType | undefined>(undefined);
 
 export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [spaces, setSpaces] = useState<Space[]>(() => StorageService.getSpacesSync() || DEFAULT_SPACES);
+  // First launch / cold start always opens directly on Local Note (offline private)
   const [activeSpaceId, setActiveSpaceId] = useState<string>('personal');
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [isCloudUnlocked, setIsCloudUnlocked] = useState<boolean>(false);
+  const [hasCloudBackup, setHasCloudBackup] = useState<boolean>(false);
+
   const [vaultSettings, setVaultSettings] = useState<VaultSettings>(
     () => StorageService.getVaultSettingsSync() || DEFAULT_VAULT_SETTINGS
   );
@@ -80,6 +95,16 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setSpaces(await StorageService.getSpaces());
   }, []);
 
+  const refreshCloudState = useCallback(async (uid?: string) => {
+    const key = await CircleCrypto.getCircleKey(CLOUD_PERSONAL_SPACE_ID);
+    setIsCloudUnlocked(Boolean(key));
+    if (uid) {
+      setHasCloudBackup(await UserVaultSyncService.hasRemoteBackup(uid));
+    } else {
+      setHasCloudBackup(false);
+    }
+  }, []);
+
   const refreshVaultSettings = useCallback(async () => {
     const settings = await StorageService.getVaultSettings();
     setVaultSettings(settings);
@@ -89,11 +114,13 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const retryFirebaseAuth = useCallback(async () => {
     try {
       setAuthError(null);
-      setCurrentUser(await AuthService.ensureAuthenticated());
+      const user = await AuthService.ensureAuthenticated();
+      setCurrentUser(user);
+      await refreshCloudState(user.uid);
     } catch (err: any) {
       setAuthError(err?.message || AuthService.getLastAuthError() || 'Authentication failed');
     }
-  }, []);
+  }, [refreshCloudState]);
 
   useEffect(() => {
     refreshSpaces();
@@ -104,21 +131,22 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (user) {
         setAuthError(null);
         setCurrentUser(user);
+        refreshCloudState(user.uid);
+      } else {
+        setCurrentUser(null);
+        refreshCloudState(undefined);
       }
     });
-  }, [refreshSpaces, refreshVaultSettings, retryFirebaseAuth]);
+  }, [refreshSpaces, refreshVaultSettings, retryFirebaseAuth, refreshCloudState]);
 
   useEffect(() => {
     if (!currentUser || !isFirebaseConfigured()) return;
     return SpacesSyncService.subscribeToUserSpaces(
       currentUser,
       (remoteSpaces) => {
-        setSpaces((prev) => {
-          const personal = prev.find((s) => s.id === 'personal') || DEFAULT_PERSONAL_SPACE;
-          const merged = [personal, ...remoteSpaces];
-          StorageService.saveSpaces(merged);
-          return merged;
-        });
+        const merged = [DEFAULT_PERSONAL_SPACE, DEFAULT_CLOUD_SPACE, ...remoteSpaces];
+        setSpaces(merged);
+        StorageService.saveSpaces(merged);
       },
       (err) => setAuthError(err.message)
     );
@@ -126,10 +154,11 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     if (activeSpaceId === 'personal') return;
-    return ItemsSyncService.subscribeToSpaceItems(activeSpaceId, (col, items) => {
+    if (activeSpaceId === CLOUD_PERSONAL_SPACE_ID && !isCloudUnlocked) return;
+    return ItemsSyncService.subscribeToSpaceItems(activeSpaceId, currentUser?.uid, (col, items) => {
       StorageService.mergeRemoteCollection(activeSpaceId, col, items);
     });
-  }, [activeSpaceId]);
+  }, [activeSpaceId, currentUser?.uid, isCloudUnlocked]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState: AppStateStatus) => {
@@ -142,7 +171,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const activeSpace = useMemo(
-    () => spaces.find((s) => s.id === activeSpaceId) || spaces[0] || DEFAULT_PERSONAL_SPACE,
+    () => spaces.find((s) => s.id === activeSpaceId) || DEFAULT_PERSONAL_SPACE,
     [spaces, activeSpaceId]
   );
 
@@ -150,6 +179,8 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     () => ({
       configured: isFirebaseConfigured(),
       uid: currentUser?.uid || null,
+      email: currentUser?.email || null,
+      isAnonymous: currentUser?.isAnonymous ?? true,
       error: authError || AuthService.getLastAuthError(),
     }),
     [currentUser, authError]
@@ -158,7 +189,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const buildItemAuthor = useCallback(
     (existing?: AuthorInfo): AuthorInfo | undefined => {
       if (existing) return existing;
-      if (activeSpace.type !== 'shared') return undefined;
+      if (activeSpace.type === 'personal') return undefined;
       return { id: currentUser?.uid || 'user_local', name: currentUser?.displayName || 'You' };
     },
     [activeSpace.type, currentUser]
@@ -169,7 +200,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setIsVaultUnlocked(false);
   }, []);
 
-  const openPinUnlock = useCallback((title = 'Personal Vault', subtitle = 'Enter your 4-digit passcode') => {
+  const openPinUnlock = useCallback((title = 'Local Note Vault', subtitle = 'Enter your 4-digit PIN') => {
     setPinModal({ visible: true, mode: 'unlock', title, subtitle });
   }, []);
 
@@ -178,7 +209,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       visible: true,
       mode: 'setup',
       title: 'Create Passcode',
-      subtitle: 'Set a 4-digit PIN for your Personal Space',
+      subtitle: 'Set a 4-digit PIN for your Local Note Vault',
     });
   }, []);
 
@@ -215,7 +246,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         !StorageService.isVaultUnlockedSync()
       ) {
         setPendingSpaceSwitch(spaceId);
-        openPinUnlock('Personal Vault', 'Enter passcode to access personal space');
+        openPinUnlock('Local Note Vault', 'Enter passcode to access local memories');
         return false;
       }
       setActiveSpaceId(spaceId);
@@ -260,6 +291,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ? await SpacesSyncService.createRemoteSpace(data, user)
         : await StorageService.createSpace(data);
 
+      await UserVaultSyncService.syncKeyringIfUnlocked(user.uid);
       const current = await StorageService.getSpaces();
       const updated = current.some((s) => s.id === newSpace.id) ? current : [...current, newSpace];
       await StorageService.saveSpaces(updated);
@@ -280,6 +312,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     if (!circle) throw new Error('Could not find circle with that invite code.');
 
+    await UserVaultSyncService.syncKeyringIfUnlocked(user.uid);
     const current = await StorageService.getSpaces();
     const updated = current.some((s) => s.id === circle.id)
       ? current.map((s) => (s.id === circle.id ? circle : s))
@@ -295,11 +328,56 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     async (spaceId: string): Promise<void> => {
       const user = currentUser || (await AuthService.ensureAuthenticated());
       await SpacesSyncService.deleteRemoteSpace(spaceId, user);
+      await UserVaultSyncService.syncKeyringIfUnlocked(user.uid);
       await StorageService.deleteSpace(spaceId);
       await refreshSpaces();
       if (activeSpaceId === spaceId) setActiveSpaceId('personal');
     },
     [activeSpaceId, currentUser, refreshSpaces]
+  );
+
+  const signInEmail = useCallback(
+    async (email: string, password: string): Promise<UserAccount> => {
+      await StorageService.clearCloudData();
+      const user = await AuthService.signInWithEmail(email, password);
+      setCurrentUser(user);
+      setActiveSpaceId('personal');
+      await refreshCloudState(user.uid);
+      return user;
+    },
+    [refreshCloudState]
+  );
+
+  const signUpEmail = useCallback(
+    async (email: string, password: string, displayName?: string): Promise<UserAccount> => {
+      const user = await AuthService.signUpOrUpgradeEmail(email, password, displayName);
+      setCurrentUser(user);
+      await refreshCloudState(user.uid);
+      return user;
+    },
+    [refreshCloudState]
+  );
+
+  const signOutAccount = useCallback(async (): Promise<void> => {
+    await AuthService.signOut();
+    await StorageService.clearCloudData();
+    setActiveSpaceId('personal');
+    setSpaces(DEFAULT_SPACES);
+    setIsCloudUnlocked(false);
+    setHasCloudBackup(false);
+    await retryFirebaseAuth();
+  }, [retryFirebaseAuth]);
+
+  const unlockCloudVault = useCallback(
+    async (passphrase: string) => {
+      const user = await AuthService.ensureAuthenticated();
+      setCurrentUser(user);
+      const res = await UserVaultSyncService.unlockOrInitializeVault(user.uid, passphrase);
+      setIsCloudUnlocked(true);
+      setHasCloudBackup(true);
+      return res;
+    },
+    []
   );
 
   return (
@@ -310,6 +388,8 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         activeSpace,
         currentUser,
         firebaseStatus,
+        isCloudUnlocked,
+        hasCloudBackup,
         isVaultUnlocked,
         vaultSettings,
         isPinModalVisible: pinModal.visible,
@@ -329,6 +409,10 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         createCircle,
         joinCircleWithCode,
         deleteCircle,
+        signInEmail,
+        signUpEmail,
+        signOutAccount,
+        unlockCloudVault,
         refreshSpaces,
         refreshVaultSettings,
         retryFirebaseAuth,

@@ -35,15 +35,26 @@ const COLLECTION_KEYS: Record<ItemType, string> = {
 
 export const DEFAULT_PERSONAL_SPACE: Space = {
   id: 'personal',
-  name: 'Personal Space',
+  name: 'Local Note',
   type: 'personal',
   icon: '🔒',
   color: '#4ADE80',
-  description: 'Private memory vault secured with PIN',
+  description: '100% offline • Stored only on this device',
   createdAt: 1700000000000,
 };
 
-export const DEFAULT_SPACES: Space[] = [DEFAULT_PERSONAL_SPACE];
+export const DEFAULT_CLOUD_SPACE: Space = {
+  id: 'cloud_personal',
+  name: 'Cloud Personal',
+  type: 'cloud_personal',
+  icon: '☁️',
+  color: '#60A5FA',
+  description: 'Encrypted private sync across your devices',
+  isEncrypted: true,
+  createdAt: 1700000000001,
+};
+
+export const DEFAULT_SPACES: Space[] = [DEFAULT_PERSONAL_SPACE, DEFAULT_CLOUD_SPACE];
 
 export const DEFAULT_VAULT_SETTINGS: VaultSettings = {
   isPinSet: false,
@@ -146,7 +157,9 @@ async function deleteCollectionItem<T extends BaseItem>(
     StorageService.notifyListeners();
     onAfter?.(target);
     if (target?.spaceId && target.spaceId !== 'personal') {
-      ItemsSyncService.syncDeleteItem(target.spaceId, col, id);
+      AuthService.getCurrentUser().then((user) => {
+        ItemsSyncService.syncDeleteItem(target.spaceId!, col, id, user?.uid);
+      });
     }
     return updated;
   } catch (e) {
@@ -233,6 +246,19 @@ export const StorageService = {
       AsyncStorage.removeItem(STORAGE_KEYS.SETTINGS),
       AsyncStorage.removeItem(STORAGE_KEYS.LAST_NOTIF_PROMPT),
     ]);
+  },
+
+  async clearCloudData(): Promise<void> {
+    for (const col of ['notes', 'tasks', 'events', 'goals'] as ItemType[]) {
+      const current = await loadCollection(col);
+      const localOnly = current.filter((i) => (i.spaceId || 'personal') === 'personal');
+      itemCaches[col] = localOnly;
+      await AsyncStorage.setItem(COLLECTION_KEYS[col], JSON.stringify(localOnly));
+    }
+    spacesCache = DEFAULT_SPACES;
+    await AsyncStorage.setItem(STORAGE_KEYS.SPACES, JSON.stringify(DEFAULT_SPACES));
+    await CircleCrypto.clearKeyring();
+    this.notifyListeners();
   },
 
   // SETTINGS
@@ -329,14 +355,16 @@ export const StorageService = {
               s.members?.some((m) => m.id === 'user_local')
             )
         );
-        const list = cleaned.some((s) => s.id === 'personal')
-          ? cleaned
-          : [DEFAULT_PERSONAL_SPACE, ...cleaned];
-        spacesCache = list;
-        if (list.length !== parsed.length) {
-          await AsyncStorage.setItem(STORAGE_KEYS.SPACES, JSON.stringify(list));
+        const result: Space[] = [
+          DEFAULT_PERSONAL_SPACE,
+          DEFAULT_CLOUD_SPACE,
+          ...cleaned.filter((s) => s.id !== 'personal' && s.id !== 'cloud_personal'),
+        ];
+        spacesCache = result;
+        if (result.length !== parsed.length) {
+          await AsyncStorage.setItem(STORAGE_KEYS.SPACES, JSON.stringify(result));
         }
-        return list;
+        return result;
       }
     } catch (e) {
       console.error('Failed to get spaces', e);

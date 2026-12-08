@@ -31,7 +31,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
 }) => {
   const insets = useSafeAreaInsets();
-  const { vaultSettings, openPinSetup, openPinChange, removePin } = useSpaces();
+  const {
+    activeSpace,
+    firebaseStatus,
+    isCloudUnlocked,
+    vaultSettings,
+    isVaultUnlocked,
+    lockVault,
+    openPinSetup,
+    openPinChange,
+    removePin,
+  } = useSpaces();
   const [activeTab, setActiveTab] = useState<'about' | 'privacy' | 'packages' | 'sound'>('about');
   const [settings, setSettings] = useState<AppSettings | null>(null);
 
@@ -126,12 +136,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </View>
 
               <View style={styles.statusCard}>
-                <View style={[styles.statusIconBox, { backgroundColor: colors.EVENTS_GLOW + '20' }]}>
-                  <Text style={styles.offlineIcon}>🔒</Text>
+                <View style={[styles.statusIconBox, { backgroundColor: (activeSpace.color || colors.EVENTS_GLOW) + '20' }]}>
+                  <Text style={styles.offlineIcon}>{activeSpace.icon}</Text>
                 </View>
                 <View style={styles.statusTextBox}>
-                  <Text style={styles.statusLabel}>Data Storage</Text>
-                  <Text style={styles.statusValue}>100% On-Device</Text>
+                  <Text style={styles.statusLabel}>Active Space</Text>
+                  <Text style={styles.statusValue} numberOfLines={1}>
+                    {activeSpace.type === 'personal'
+                      ? 'Local • On-Device'
+                      : activeSpace.type === 'cloud_personal'
+                      ? isCloudUnlocked
+                        ? 'Cloud • E2EE Sync'
+                        : 'Cloud • Locked'
+                      : `${activeSpace.name} • E2EE`}
+                  </Text>
                 </View>
               </View>
             </View>
@@ -280,22 +298,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
 
             {activeTab === 'about' && (
-              <View style={styles.sectionCard}>
-                <Text style={styles.sectionHeading}>{APP_CONFIG.aboutApp.title}</Text>
-                {APP_CONFIG.aboutApp.paragraphs.map((p, idx) => (
-                  <Text key={idx} style={styles.paragraph}>
-                    {p}
-                  </Text>
-                ))}
-              </View>
+              <>
+                <View style={styles.sectionCard}>
+                  <Text style={styles.sectionHeading}>{APP_CONFIG.aboutApp.title}</Text>
+                  {APP_CONFIG.aboutApp.paragraphs.map((p, idx) => (
+                    <Text key={idx} style={styles.paragraph}>
+                      {p}
+                    </Text>
+                  ))}
+                </View>
+
+                <View style={styles.sectionCard}>
+                  <Text style={styles.sectionHeading}>How Your 3 Spaces Work</Text>
+                  <View style={styles.packagesList}>
+                    {APP_CONFIG.aboutApp.spacesGuide.map((item) => (
+                      <View key={item.title} style={styles.packageItem}>
+                        <Text style={styles.packageName}>
+                          {item.icon}  {item.title}
+                        </Text>
+                        <Text style={styles.packageDesc}>{item.desc}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              </>
             )}
 
             {activeTab === 'privacy' && (
               <>
-                <View style={[styles.sectionCard, { marginBottom: 16 }]}>
-                  <Text style={styles.sectionHeading}>Personal Space Vault</Text>
+                <View style={[styles.sectionCard, { marginBottom: 4 }]}>
+                  <Text style={styles.sectionHeading}>Local Note Vault (Offline)</Text>
                   <Text style={[styles.paragraph, { marginBottom: 12 }]}>
-                    Lock your private notes, tasks, events, and personal goals with a 4-digit passcode.
+                    Lock your offline Local Note memories with a 4-digit PIN. Auto-locks whenever you leave the app.
                   </Text>
                   <View style={styles.vaultStatusRow}>
                     <Text style={styles.vaultStatusLabel}>Security:</Text>
@@ -305,12 +339,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         { color: vaultSettings.isPinSet ? '#4ADE80' : colors.TEXT_MUTED },
                       ]}
                     >
-                      {vaultSettings.isPinSet ? '🔒 Passcode Protected' : '🔓 No Passcode Set'}
+                      {vaultSettings.isPinSet
+                        ? isVaultUnlocked
+                          ? '🔓 PIN Active (Unlocked)'
+                          : '🔒 PIN Protected (Locked)'
+                        : '🔓 No Passcode Set'}
                     </Text>
                   </View>
                   <View style={styles.vaultBtnRow}>
                     {vaultSettings.isPinSet ? (
                       <>
+                        {isVaultUnlocked && (
+                          <TouchableOpacity
+                            style={[styles.vaultBtn, { backgroundColor: 'rgba(239, 68, 68, 0.16)' }]}
+                            onPress={() => {
+                              lockVault();
+                              onClose();
+                            }}
+                          >
+                            <Text style={[styles.vaultBtnText, { color: '#EF4444' }]}>Lock Now</Text>
+                          </TouchableOpacity>
+                        )}
                         <TouchableOpacity
                           style={[styles.vaultBtn, { backgroundColor: colors.CANCEL_BUTTON_BG }]}
                           onPress={() => {
@@ -343,6 +392,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </TouchableOpacity>
                     )}
                   </View>
+                </View>
+
+                <View style={[styles.sectionCard, { marginBottom: 4 }]}>
+                  <Text style={styles.sectionHeading}>Cloud Sync & E2EE Keyring</Text>
+                  <View style={styles.vaultStatusRow}>
+                    <Text style={styles.vaultStatusLabel}>Account:</Text>
+                    <Text style={[styles.vaultStatusValue, { color: colors.WHITE }]}>
+                      {!firebaseStatus.configured
+                        ? 'Offline Mode'
+                        : firebaseStatus.isAnonymous
+                        ? 'Guest Session (Link email in Cloud Hub)'
+                        : firebaseStatus.email || 'Signed In'}
+                    </Text>
+                  </View>
+                  <View style={styles.vaultStatusRow}>
+                    <Text style={styles.vaultStatusLabel}>Master Passphrase:</Text>
+                    <Text
+                      style={[
+                        styles.vaultStatusValue,
+                        { color: isCloudUnlocked ? '#4ADE80' : '#60A5FA' },
+                      ]}
+                    >
+                      {isCloudUnlocked ? '🔐 Unlocked & Syncing' : '🔑 Locked / Not Enabled'}
+                    </Text>
+                  </View>
+                  <Text style={[styles.paragraph, { marginTop: 6, marginBottom: 0 }]}>
+                    Manage your Email account, Cloud Personal passphrase, and Shared Circle keys from the top-right 🔒 / ☁️ button on Home.
+                  </Text>
                 </View>
 
                 <View style={styles.sectionCard}>
@@ -659,6 +736,7 @@ const styles = StyleSheet.create({
   },
   vaultBtnRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
     marginTop: 8,
   },

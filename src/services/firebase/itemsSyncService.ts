@@ -5,6 +5,8 @@ import {
   deleteDoc,
   onSnapshot,
   Unsubscribe,
+  CollectionReference,
+  DocumentReference,
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebaseConfig';
 import { AuthorInfo } from '../../types';
@@ -24,21 +26,46 @@ interface EncryptedDocEnvelope {
   createdAt?: number;
 }
 
+function getCollectionRef(spaceId: string, colName: ItemType, uid?: string): CollectionReference | null {
+  if (!db || spaceId === 'personal') return null;
+  if (spaceId === 'cloud_personal') {
+    return uid ? collection(db, 'users', uid, colName) : null;
+  }
+  return collection(db, 'spaces', spaceId, colName);
+}
+
+function getDocRef(
+  spaceId: string,
+  colName: ItemType,
+  itemId: string,
+  uid?: string
+): DocumentReference | null {
+  if (!db || spaceId === 'personal') return null;
+  if (spaceId === 'cloud_personal') {
+    return uid ? doc(db, 'users', uid, colName, itemId) : null;
+  }
+  return doc(db, 'spaces', spaceId, colName, itemId);
+}
+
 export const ItemsSyncService = {
   subscribeToSpaceItems(
     spaceId: string,
+    uid: string | undefined,
     onCollectionUpdate: (col: ItemType, items: any[]) => void
   ): Unsubscribe {
     if (!isFirebaseConfigured() || !db || spaceId === 'personal') return () => {};
+    if (spaceId === 'cloud_personal' && !uid) return () => {};
 
-    const firestore = db;
     const unsubs: Unsubscribe[] = [];
 
     try {
       for (const colName of ITEM_COLLECTIONS) {
+        const colRef = getCollectionRef(spaceId, colName, uid);
+        if (!colRef) continue;
+
         unsubs.push(
           onSnapshot(
-            collection(firestore, 'spaces', spaceId, colName),
+            colRef,
             async (snap) => {
               const keyHex = await CircleCrypto.getCircleKey(spaceId);
               const items = snap.docs.map((d) => {
@@ -55,17 +82,20 @@ export const ItemsSyncService = {
                       id: d.id,
                       spaceId,
                       createdAt: raw.createdAt || Date.now(),
-                      createdBy: {
-                        id: raw.createdBy?.id || '',
-                        name: authorName || raw.createdBy?.name || 'Member',
-                      },
+                      createdBy:
+                        spaceId === 'shared' || spaceId.startsWith('circle_')
+                          ? {
+                              id: raw.createdBy?.id || '',
+                              name: authorName || raw.createdBy?.name || 'Member',
+                            }
+                          : raw.createdBy,
                     };
                   }
 
                   return {
                     id: d.id,
                     spaceId,
-                    title: '🔒 Encrypted Memory (Password Required)',
+                    title: '🔒 Encrypted Memory (Passphrase Required)',
                     completed: false,
                     date: '',
                     content: '',
@@ -105,9 +135,16 @@ export const ItemsSyncService = {
   ): Promise<void> {
     if (!isFirebaseConfigured() || !db || spaceId === 'personal') return;
 
+    const itemRef = getDocRef(spaceId, collectionName, item.id, user.uid);
+    if (!itemRef) return;
+
     const keyHex = await CircleCrypto.getCircleKey(spaceId);
     if (!keyHex) {
-      throw new Error('Missing encryption key for this circle. Re-join with password.');
+      throw new Error(
+        spaceId === 'cloud_personal'
+          ? 'Cloud Personal is locked. Enter your Sync Passphrase first.'
+          : 'Missing encryption key for this circle. Re-join with password.'
+      );
     }
 
     const { id, createdAt, createdBy, spaceId: _s, ...sensitiveFields } = item as T & {
@@ -126,7 +163,7 @@ export const ItemsSyncService = {
     );
 
     await setDoc(
-      doc(db, 'spaces', spaceId, collectionName, id),
+      itemRef,
       {
         id,
         spaceId,
@@ -140,10 +177,17 @@ export const ItemsSyncService = {
     );
   },
 
-  async syncDeleteItem(spaceId: string, collectionName: ItemType, itemId: string): Promise<void> {
+  async syncDeleteItem(
+    spaceId: string,
+    collectionName: ItemType,
+    itemId: string,
+    uid?: string
+  ): Promise<void> {
     if (!isFirebaseConfigured() || !db || spaceId === 'personal') return;
+    const itemRef = getDocRef(spaceId, collectionName, itemId, uid);
+    if (!itemRef) return;
     try {
-      await deleteDoc(doc(db, 'spaces', spaceId, collectionName, itemId));
+      await deleteDoc(itemRef);
     } catch (error) {
       console.warn(`[ItemsSyncService] Delete ${collectionName} failed:`, error);
     }

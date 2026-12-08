@@ -108,7 +108,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
         onBack={onBack}
       />
 
-      {activeSpace.type === 'shared' && (
+      {activeSpace.type !== 'personal' && (
         <View
           style={[
             styles.spaceBanner,
@@ -125,7 +125,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
               { color: activeSpace.color || colors.TASKS_GLOW },
             ]}
           >
-            {activeSpace.name} (Shared Circle)
+            {activeSpace.name} ({activeSpace.type === 'shared' ? 'Shared Circle' : 'Cloud Synced'})
           </Text>
         </View>
       )}

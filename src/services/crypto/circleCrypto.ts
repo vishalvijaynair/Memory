@@ -160,4 +160,15 @@ export const CircleCrypto = {
       await AsyncStorage.setItem(CIRCLE_KEYS_STORAGE, JSON.stringify(next));
     }
   },
+
+  async mergeKeyring(entries: Record<string, string>): Promise<void> {
+    const ring = await this.loadKeyring();
+    keyringCache = { ...ring, ...entries };
+    await AsyncStorage.setItem(CIRCLE_KEYS_STORAGE, JSON.stringify(keyringCache));
+  },
+
+  async clearKeyring(): Promise<void> {
+    keyringCache = {};
+    await AsyncStorage.removeItem(CIRCLE_KEYS_STORAGE);
+  },
 };
