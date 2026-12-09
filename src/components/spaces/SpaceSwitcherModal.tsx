@@ -103,7 +103,26 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
     ]);
   };
 
+  const openCircleModal = () => {
+    if (firebaseStatus.isAnonymous) {
+      setShowAuthForm(true);
+      Alert.alert(
+        'Sign In Required',
+        'Sign in or create an account with your name to create or join Shared Circles.'
+      );
+      return;
+    }
+    setCreateCircleVisible(true);
+  };
+
   const handleAuthSubmit = async () => {
+    if (authMode === 'signup' && !displayName.trim()) {
+      Alert.alert(
+        'Your Name Required',
+        'Please enter your name so circle members know who created or edited items.'
+      );
+      return;
+    }
     if (!email.trim() || password.length < 6) {
       Alert.alert('Invalid Input', 'Enter a valid email and a password of at least 6 characters.');
       return;
@@ -283,7 +302,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
                       ? '🔴 Sync Connection Error'
                       : firebaseStatus.isAnonymous
                       ? '☁️ Cloud Backup & Login'
-                      : `✅ ${firebaseStatus.email}`}
+                      : `✅ ${firebaseStatus.displayName ? `${firebaseStatus.displayName} • ` : ''}${firebaseStatus.email}`}
                   </Text>
                   <Text style={styles.accountSub}>
                     {firebaseStatus.error
@@ -438,25 +457,35 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
             {/* Shared Circles List */}
             <View style={styles.sharedSectionHeader}>
               <Text style={styles.sectionHeading}>SHARED CIRCLES (E2EE GROUPS)</Text>
-              <TouchableOpacity
-                style={styles.addCircleHeaderBtn}
-                onPress={() => setCreateCircleVisible(true)}
-              >
-                <Text style={styles.addCircleHeaderBtnText}>+ New Circle</Text>
-              </TouchableOpacity>
+              {!firebaseStatus.isAnonymous && (
+                <TouchableOpacity style={styles.addCircleHeaderBtn} onPress={openCircleModal}>
+                  <Text style={styles.addCircleHeaderBtnText}>+ New Circle</Text>
+                </TouchableOpacity>
+              )}
             </View>
 
-            {sharedCircles.length === 0 ? (
+            {firebaseStatus.isAnonymous ? (
+              <View style={styles.emptyCirclesCard}>
+                <Text style={styles.emptyCirclesEmoji}>🔒</Text>
+                <Text style={styles.emptyCirclesTitle}>Sign in to use Shared Circles</Text>
+                <Text style={styles.emptyCirclesDesc}>
+                  Create an account or log in with your name so everyone in the group knows who created and updated each item.
+                </Text>
+                <TouchableOpacity
+                  style={styles.createFirstBtn}
+                  onPress={() => setShowAuthForm(true)}
+                >
+                  <Text style={styles.createFirstBtnText}>Sign In / Create Account</Text>
+                </TouchableOpacity>
+              </View>
+            ) : sharedCircles.length === 0 ? (
               <View style={styles.emptyCirclesCard}>
                 <Text style={styles.emptyCirclesEmoji}>👨‍👩‍👧</Text>
                 <Text style={styles.emptyCirclesTitle}>No shared circles yet</Text>
                 <Text style={styles.emptyCirclesDesc}>
                   Create an encrypted circle for family or friends, or join with an invite code + password.
                 </Text>
-                <TouchableOpacity
-                  style={styles.createFirstBtn}
-                  onPress={() => setCreateCircleVisible(true)}
-                >
+                <TouchableOpacity style={styles.createFirstBtn} onPress={openCircleModal}>
                   <Text style={styles.createFirstBtnText}>+ Create or Join Circle</Text>
                 </TouchableOpacity>
               </View>
@@ -523,11 +552,8 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
               })
             )}
 
-            {sharedCircles.length > 0 && (
-              <TouchableOpacity
-                style={styles.bottomAddBtn}
-                onPress={() => setCreateCircleVisible(true)}
-              >
+            {!firebaseStatus.isAnonymous && sharedCircles.length > 0 && (
+              <TouchableOpacity style={styles.bottomAddBtn} onPress={openCircleModal}>
                 <Text style={styles.bottomAddBtnText}>+ Create or Join Circle</Text>
               </TouchableOpacity>
             )}

@@ -76,19 +76,22 @@ export const ItemsSyncService = {
                     : null;
 
                   if (decrypted) {
-                    const { authorName, ...rest } = decrypted;
+                    const { authorName, editorName, editorId, ...rest } = decrypted;
+                    const isCircle = spaceId === 'shared' || spaceId.startsWith('circle_');
                     return {
                       ...rest,
                       id: d.id,
                       spaceId,
                       createdAt: raw.createdAt || Date.now(),
-                      createdBy:
-                        spaceId === 'shared' || spaceId.startsWith('circle_')
-                          ? {
-                              id: raw.createdBy?.id || '',
-                              name: authorName || raw.createdBy?.name || 'Member',
-                            }
-                          : raw.createdBy,
+                      createdBy: isCircle
+                        ? {
+                            id: raw.createdBy?.id || '',
+                            name: authorName || raw.createdBy?.name || 'Member',
+                          }
+                        : raw.createdBy,
+                      ...(editorName
+                        ? { updatedBy: { id: editorId || '', name: editorName } }
+                        : {}),
                     };
                   }
 
@@ -127,7 +130,9 @@ export const ItemsSyncService = {
     };
   },
 
-  async syncSaveItem<T extends { id: string; createdAt?: number; createdBy?: AuthorInfo }>(
+  async syncSaveItem<
+    T extends { id: string; createdAt?: number; createdBy?: AuthorInfo; updatedBy?: AuthorInfo },
+  >(
     spaceId: string,
     collectionName: ItemType,
     item: T,
@@ -147,18 +152,24 @@ export const ItemsSyncService = {
       );
     }
 
-    const { id, createdAt, createdBy, spaceId: _s, ...sensitiveFields } = item as T & {
+    const { id, createdAt, createdBy, updatedBy, spaceId: _s, ...sensitiveFields } = item as T & {
       spaceId?: string;
     };
 
     const hasRealAuthor = Boolean(createdBy?.id && createdBy.id !== 'user_local');
     const resolvedAuthorId = hasRealAuthor ? createdBy!.id : user.uid;
     const resolvedAuthorName = hasRealAuthor
-      ? createdBy!.name || user.displayName || 'You'
-      : user.displayName || 'You';
+      ? createdBy!.name || user.displayName || 'Member'
+      : user.displayName || 'Member';
 
     const encryptedPayload = CircleCrypto.encryptObject(
-      { ...sensitiveFields, authorName: resolvedAuthorName },
+      {
+        ...sensitiveFields,
+        authorName: resolvedAuthorName,
+        ...(updatedBy?.name
+          ? { editorName: updatedBy.name, editorId: updatedBy.id || user.uid }
+          : {}),
+      },
       keyHex
     );
 

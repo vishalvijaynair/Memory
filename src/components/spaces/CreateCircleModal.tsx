@@ -35,7 +35,7 @@ const COLOR_OPTIONS = [
 
 export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, onClose }) => {
   const insets = useSafeAreaInsets();
-  const { createCircle, joinCircleWithCode } = useSpaces();
+  const { isSignedIn, createCircle, joinCircleWithCode } = useSpaces();
 
   const [tab, setTab] = useState<'create' | 'join'>('create');
   const [name, setName] = useState('');
@@ -69,6 +69,10 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
   };
 
   const handleCreate = async () => {
+    if (!isSignedIn) {
+      Alert.alert('Sign In Required', 'Please sign in with an email account first to create a Shared Circle.');
+      return;
+    }
     if (!name.trim()) {
       Alert.alert('Required', 'Please enter a name for your circle.');
       return;
@@ -103,6 +107,10 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
   };
 
   const handleJoin = async () => {
+    if (!isSignedIn) {
+      Alert.alert('Sign In Required', 'Please sign in with an email account first to join a Shared Circle.');
+      return;
+    }
     if (!inviteCode.trim()) {
       Alert.alert('Required', 'Please enter the invite code.');
       return;

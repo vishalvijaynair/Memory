@@ -18,6 +18,7 @@ import { SearchBar } from '../components/common/SearchBar';
 import { CreateEventModal } from '../components/forms/CreateEventModal';
 import { useSpaces } from '../context/SpacesContext';
 import { StorageService } from '../services/storage';
+import { formatAuthorAttribution } from '../utils/authorLabel';
 import { EventItem } from '../types';
 import { toTimestamp, toMidnightTs } from '../utils/dateTime';
 import colors from '../constants/colors';
@@ -35,7 +36,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
-  const { activeSpace, activeSpaceId, buildItemAuthor } = useSpaces();
+  const { activeSpace, activeSpaceId, currentUser, buildItemAuthor, buildEditorAuthor } = useSpaces();
   const [events, setEvents] = useState<EventItem[]>(() => StorageService.getEventsSync() || []);
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getEventsSync());
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
@@ -63,6 +64,8 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       ...(eventData as EventItem),
       spaceId: eventData.spaceId || activeSpaceId,
       createdBy: buildItemAuthor(eventData.createdBy || editingEvent?.createdBy),
+      updatedBy: editingEvent ? buildEditorAuthor() : undefined,
+      updatedAt: editingEvent ? Date.now() : undefined,
     };
     const updated = await StorageService.saveEvent(toSave);
     setEvents(updated);
@@ -241,11 +244,14 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                     {item.notes}
                   </Text>
                 ) : null}
-                {item.createdBy && (
-                  <View style={styles.authorBadge}>
-                    <Text style={styles.authorBadgeText}>👤 {item.createdBy.name}</Text>
-                  </View>
-                )}
+                {(() => {
+                  const label = formatAuthorAttribution(item.createdBy, item.updatedBy, currentUser?.uid);
+                  return label ? (
+                    <View style={styles.authorBadge}>
+                      <Text style={styles.authorBadgeText}>👤 {label}</Text>
+                    </View>
+                  ) : null;
+                })()}
               </View>
 
               {/* Delete */}

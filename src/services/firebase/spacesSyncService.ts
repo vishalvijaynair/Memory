@@ -68,7 +68,14 @@ export const SpacesSyncService = {
       encryptedMeta: CircleCrypto.encryptObject(meta, masterKeyHex),
       isEncrypted: true,
       memberUids: [user.uid],
-      members: [{ id: user.uid, name: 'Owner', isOwner: true, avatarColor: spaceData.color }],
+      members: [
+        {
+          id: user.uid,
+          name: user.displayName || 'Owner',
+          isOwner: true,
+          avatarColor: spaceData.color,
+        },
+      ],
       createdAt: now,
       updatedAt: now,
     };
@@ -102,7 +109,7 @@ export const SpacesSyncService = {
     if (!remote.memberUids?.includes(user.uid)) {
       const newMember: SpaceMember = {
         id: user.uid,
-        name: 'Member',
+        name: user.displayName || 'Member',
         isOwner: false,
         avatarColor: remote.color || '#60A5FA',
       };

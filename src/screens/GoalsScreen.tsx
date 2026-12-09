@@ -18,6 +18,7 @@ import { SearchBar } from '../components/common/SearchBar';
 import { CreateGoalModal } from '../components/forms/CreateGoalModal';
 import { useSpaces } from '../context/SpacesContext';
 import { StorageService } from '../services/storage';
+import { formatAuthorAttribution } from '../utils/authorLabel';
 import { GoalItem } from '../types';
 import colors from '../constants/colors';
 import { commonStyles, METRICS } from '../constants/styles';
@@ -40,7 +41,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
-  const { activeSpace, activeSpaceId, buildItemAuthor } = useSpaces();
+  const { activeSpace, activeSpaceId, currentUser, buildItemAuthor, buildEditorAuthor } = useSpaces();
   const [goals, setGoals] = useState<GoalItem[]>(() => StorageService.getGoalsSync() || []);
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getGoalsSync());
   const [modalVisible, setModalVisible] = useState(openCreateDirectly);
@@ -68,6 +69,8 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
       ...(goalData as GoalItem),
       spaceId: goalData.spaceId || activeSpaceId,
       createdBy: buildItemAuthor(goalData.createdBy || editingGoal?.createdBy),
+      updatedBy: editingGoal ? buildEditorAuthor() : undefined,
+      updatedAt: editingGoal ? Date.now() : undefined,
     };
     const updated = await StorageService.saveGoal(toSave);
     setGoals(updated);
@@ -230,13 +233,16 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                   {item.targetDate ? (
                     <Text style={styles.targetDateText}>🎯 Target: {item.targetDate}</Text>
                   ) : null}
-                  {item.createdBy && (
-                    <View style={styles.authorBadge}>
-                      <Text style={styles.authorBadgeText}>
-                        👥 Shared Goal • By {item.createdBy.name}
-                      </Text>
-                    </View>
-                  )}
+                  {(() => {
+                    const label = formatAuthorAttribution(item.createdBy, item.updatedBy, currentUser?.uid);
+                    return label ? (
+                      <View style={styles.authorBadge}>
+                        <Text style={styles.authorBadgeText}>
+                          👥 Shared Goal • {label}
+                        </Text>
+                      </View>
+                    ) : null;
+                  })()}
                 </TouchableOpacity>
 
                 <TouchableOpacity

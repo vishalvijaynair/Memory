@@ -1,5 +1,4 @@
 import {
-  signInAnonymously,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   linkWithCredential,
@@ -23,7 +22,7 @@ export interface UserAccount {
 
 const formatFirebaseUser = (user: FirebaseUser): UserAccount => ({
   uid: user.uid,
-  displayName: user.displayName || (user.email ? user.email.split('@')[0] : 'Friend'),
+  displayName: user.displayName || (user.email ? user.email.split('@')[0] : 'Member'),
   email: user.email,
   isAnonymous: user.isAnonymous,
 });
@@ -73,41 +72,21 @@ export const AuthService = {
       }
 
       await auth.authStateReady();
-      if (auth.currentUser) {
+      if (auth.currentUser && !auth.currentUser.isAnonymous) {
         lastAuthError = null;
         cachedUser = formatFirebaseUser(auth.currentUser);
         return cachedUser;
       }
 
-      try {
-        const cred = await signInAnonymously(auth);
-        lastAuthError = null;
-        cachedUser = formatFirebaseUser(cred.user);
-        return cachedUser;
-      } catch (error: any) {
-        lastAuthError = error?.message || 'Anonymous sign-in failed';
-        console.warn('[AuthService] Anonymous sign-in failed:', error);
-        throw error;
-      }
+      throw new Error('Please sign in with an email account to use Cloud Notes & Shared Circles.');
     }
 
-    const existing = await this.getCurrentUser();
-    if (existing) return existing;
-
-    const mockUser: UserAccount = {
-      uid: 'usr_' + Math.random().toString(36).substring(2, 10),
-      displayName: 'You',
-      email: null,
-      isAnonymous: true,
-    };
-    cachedUser = mockUser;
-    await AsyncStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(mockUser));
-    return mockUser;
+    throw new Error('Firebase is not configured.');
   },
 
   /**
-   * Registers an Email/Password account. If currently signed in anonymously, links
-   * the email credential to the existing anonymous UID so Shared Circles stay intact.
+   * Registers an Email/Password account. If a legacy anonymous session exists,
+   * links the email credential to keep earlier circles intact.
    */
   async signUpOrUpgradeEmail(
     email: string,
@@ -119,6 +98,7 @@ export const AuthService = {
     }
 
     const cleanEmail = email.trim();
+    const cleanName = displayName?.trim();
     await auth.authStateReady();
 
     let fbUser: FirebaseUser;
@@ -131,12 +111,15 @@ export const AuthService = {
       fbUser = created.user;
     }
 
-    if (displayName?.trim()) {
-      await updateProfile(fbUser, { displayName: displayName.trim() });
+    if (cleanName) {
+      await updateProfile(fbUser, { displayName: cleanName });
     }
 
     lastAuthError = null;
-    cachedUser = formatFirebaseUser(fbUser);
+    cachedUser = {
+      ...formatFirebaseUser(fbUser),
+      ...(cleanName ? { displayName: cleanName } : {}),
+    };
     return cachedUser;
   },
 

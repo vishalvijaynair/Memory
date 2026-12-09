@@ -402,8 +402,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       {!firebaseStatus.configured
                         ? 'Offline Mode'
                         : firebaseStatus.isAnonymous
-                        ? 'Guest Session (Link email in Cloud Hub)'
-                        : firebaseStatus.email || 'Signed In'}
+                        ? 'Not Signed In (Offline only)'
+                        : `${firebaseStatus.displayName ? `${firebaseStatus.displayName} • ` : ''}${firebaseStatus.email || 'Signed In'}`}
                     </Text>
                   </View>
                   <View style={styles.vaultStatusRow}>

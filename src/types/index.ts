@@ -50,6 +50,7 @@ export interface NoteItem {
   content: string;
   spaceId?: string;
   createdBy?: AuthorInfo;
+  updatedBy?: AuthorInfo;
   createdAt: number;
   updatedAt: number;
   colorTag?: string;
@@ -68,8 +69,10 @@ export interface TaskItem {
   repeat?: RepeatOption;
   spaceId?: string;
   createdBy?: AuthorInfo;
+  updatedBy?: AuthorInfo;
   assignedTo?: AuthorInfo;
   createdAt: number;
+  updatedAt?: number;
 }
 
 export interface EventItem {
@@ -81,7 +84,9 @@ export interface EventItem {
   notes?: string;
   spaceId?: string;
   createdBy?: AuthorInfo;
+  updatedBy?: AuthorInfo;
   createdAt: number;
+  updatedAt?: number;
 }
 
 export interface GoalItem {
@@ -92,8 +97,10 @@ export interface GoalItem {
   progress?: number;
   spaceId?: string;
   createdBy?: AuthorInfo;
+  updatedBy?: AuthorInfo;
   contributors?: GoalContributor[];
   createdAt: number;
+  updatedAt?: number;
 }
 
 export { SCREENS, Routes, FORMS } from '../constants/screens';

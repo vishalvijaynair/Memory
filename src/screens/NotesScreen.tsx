@@ -18,6 +18,7 @@ import { TrashIcon } from '../components/icons/TrashIcon';
 import { CreateNoteModal } from '../components/forms/CreateNoteModal';
 import { useSpaces } from '../context/SpacesContext';
 import { StorageService } from '../services/storage';
+import { formatAuthorAttribution } from '../utils/authorLabel';
 import { NoteItem } from '../types';
 import colors from '../constants/colors';
 import { commonStyles, METRICS } from '../constants/styles';
@@ -32,7 +33,7 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
-  const { activeSpace, activeSpaceId, buildItemAuthor } = useSpaces();
+  const { activeSpace, activeSpaceId, currentUser, buildItemAuthor, buildEditorAuthor } = useSpaces();
   const [notes, setNotes] = useState<NoteItem[]>(() => StorageService.getNotesSync() || []);
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getNotesSync());
   const [searchQuery, setSearchQuery] = useState('');
@@ -70,6 +71,7 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
       ...(noteData as NoteItem),
       spaceId: noteData.spaceId || activeSpaceId,
       createdBy: buildItemAuthor(noteData.createdBy || editingNote?.createdBy),
+      updatedBy: editingNote ? buildEditorAuthor() : undefined,
     };
     const updated = await StorageService.saveNote(toSave);
     setNotes(updated);
@@ -194,11 +196,14 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
 
               <View style={styles.cardFooter}>
                 <Text style={styles.noteDate}>{formatDate(item.updatedAt || item.createdAt)}</Text>
-                {item.createdBy && (
-                  <View style={styles.authorBadge}>
-                    <Text style={styles.authorBadgeText}>👤 {item.createdBy.name}</Text>
-                  </View>
-                )}
+                {(() => {
+                  const label = formatAuthorAttribution(item.createdBy, item.updatedBy, currentUser?.uid);
+                  return label ? (
+                    <View style={styles.authorBadge}>
+                      <Text style={styles.authorBadgeText}>👤 {label}</Text>
+                    </View>
+                  ) : null;
+                })()}
               </View>
             </TouchableOpacity>
           )}

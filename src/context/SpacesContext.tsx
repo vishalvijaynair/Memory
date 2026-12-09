@@ -18,6 +18,7 @@ import { CircleCrypto } from '../services/crypto/circleCrypto';
 export interface FirebaseConnectionStatus {
   configured: boolean;
   uid: string | null;
+  displayName: string | null;
   email: string | null;
   isAnonymous: boolean;
   error: string | null;
@@ -28,6 +29,7 @@ interface SpacesContextType {
   activeSpaceId: string;
   activeSpace: Space;
   currentUser: UserAccount | null;
+  isSignedIn: boolean;
   firebaseStatus: FirebaseConnectionStatus;
   isCloudUnlocked: boolean;
   hasCloudBackup: boolean;
@@ -38,6 +40,7 @@ interface SpacesContextType {
   pinModalTitle?: string;
   pinModalSubtitle?: string;
   buildItemAuthor: (existing?: AuthorInfo) => AuthorInfo | undefined;
+  buildEditorAuthor: () => AuthorInfo | undefined;
   switchSpace: (spaceId: string) => Promise<boolean>;
   lockVault: () => void;
   openPinUnlock: (customTitle?: string, customSubtitle?: string) => void;
@@ -121,9 +124,13 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const retryFirebaseAuth = useCallback(async () => {
     try {
       setAuthError(null);
-      const user = await AuthService.ensureAuthenticated();
+      const user = await AuthService.getCurrentUser();
       setCurrentUser(user);
-      await refreshCloudState(user.uid);
+      if (user && !user.isAnonymous) {
+        await refreshCloudState(user.uid);
+      } else {
+        await refreshCloudState(undefined);
+      }
     } catch (err: any) {
       setAuthError(err?.message || AuthService.getLastAuthError() || 'Authentication failed');
     }
@@ -132,22 +139,20 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     refreshSpaces();
     refreshVaultSettings();
-    retryFirebaseAuth();
 
     return AuthService.subscribeToAuthState((user) => {
-      if (user) {
-        setAuthError(null);
-        setCurrentUser(user);
+      setAuthError(null);
+      setCurrentUser(user);
+      if (user && !user.isAnonymous) {
         refreshCloudState(user.uid);
       } else {
-        setCurrentUser(null);
         refreshCloudState(undefined);
       }
     });
-  }, [refreshSpaces, refreshVaultSettings, retryFirebaseAuth, refreshCloudState]);
+  }, [refreshSpaces, refreshVaultSettings, refreshCloudState]);
 
   useEffect(() => {
-    if (!currentUser || !isFirebaseConfigured()) return;
+    if (!currentUser || currentUser.isAnonymous || !isFirebaseConfigured()) return;
     return SpacesSyncService.subscribeToUserSpaces(
       currentUser,
       (remoteSpaces) => {
@@ -161,11 +166,12 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     if (activeSpaceId === 'personal') return;
+    if (!currentUser || currentUser.isAnonymous) return;
     if (activeSpaceId === CLOUD_PERSONAL_SPACE_ID && !isCloudUnlocked) return;
-    return ItemsSyncService.subscribeToSpaceItems(activeSpaceId, currentUser?.uid, (col, items) => {
+    return ItemsSyncService.subscribeToSpaceItems(activeSpaceId, currentUser.uid, (col, items) => {
       StorageService.mergeRemoteCollection(activeSpaceId, col, items);
     });
-  }, [activeSpaceId, currentUser?.uid, isCloudUnlocked]);
+  }, [activeSpaceId, currentUser, isCloudUnlocked]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState: AppStateStatus) => {
@@ -182,25 +188,33 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [spaces, activeSpaceId]
   );
 
+  const isSignedIn = Boolean(currentUser && !currentUser.isAnonymous);
+
   const firebaseStatus: FirebaseConnectionStatus = useMemo(
     () => ({
       configured: isFirebaseConfigured(),
       uid: currentUser?.uid || null,
+      displayName: currentUser?.displayName || null,
       email: currentUser?.email || null,
-      isAnonymous: currentUser?.isAnonymous ?? true,
+      isAnonymous: !isSignedIn,
       error: authError || AuthService.getLastAuthError(),
     }),
-    [currentUser, authError]
+    [currentUser, isSignedIn, authError]
   );
 
   const buildItemAuthor = useCallback(
     (existing?: AuthorInfo): AuthorInfo | undefined => {
-      if (existing) return existing;
-      if (activeSpace.type === 'personal') return undefined;
-      return { id: currentUser?.uid || 'user_local', name: currentUser?.displayName || 'You' };
+      if (existing && existing.id !== 'user_local') return existing;
+      if (activeSpace.type === 'personal' || !currentUser || currentUser.isAnonymous) return undefined;
+      return { id: currentUser.uid, name: currentUser.displayName || 'Member' };
     },
     [activeSpace.type, currentUser]
   );
+
+  const buildEditorAuthor = useCallback((): AuthorInfo | undefined => {
+    if (activeSpace.type === 'personal' || !currentUser || currentUser.isAnonymous) return undefined;
+    return { id: currentUser.uid, name: currentUser.displayName || 'Member' };
+  }, [activeSpace.type, currentUser]);
 
   const lockVault = useCallback(() => {
     StorageService.lockVault();
@@ -384,12 +398,12 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const signOutAccount = useCallback(async (): Promise<void> => {
     await AuthService.signOut();
     await StorageService.clearCloudData();
+    setCurrentUser(null);
     setActiveSpaceId('personal');
     setSpaces(DEFAULT_SPACES);
     setIsCloudUnlocked(false);
     setHasCloudBackup(false);
-    await retryFirebaseAuth();
-  }, [retryFirebaseAuth]);
+  }, []);
 
   const unlockCloudVault = useCallback(
     async (passphrase: string) => {
@@ -410,6 +424,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         activeSpaceId,
         activeSpace,
         currentUser,
+        isSignedIn,
         firebaseStatus,
         isCloudUnlocked,
         hasCloudBackup,
@@ -420,6 +435,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         pinModalTitle: pinModal.title,
         pinModalSubtitle: pinModal.subtitle,
         buildItemAuthor,
+        buildEditorAuthor,
         switchSpace,
         lockVault,
         openPinUnlock,

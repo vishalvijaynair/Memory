@@ -317,7 +317,16 @@ export const StorageService = {
     const current = await loadCollection<TaskItem>('tasks');
     const target = current.find((t) => t.id === id);
     if (!target) return current;
-    const toggled: TaskItem = { ...target, completed: !target.completed };
+    const user =
+      target.spaceId && target.spaceId !== 'personal' ? await AuthService.getCurrentUser() : null;
+    const toggled: TaskItem = {
+      ...target,
+      completed: !target.completed,
+      updatedAt: Date.now(),
+      ...(user && !user.isAnonymous
+        ? { updatedBy: { id: user.uid, name: user.displayName } }
+        : {}),
+    };
     if (toggled.completed) NotificationService.cancel(`task-${id}`);
     else NotificationService.scheduleTask(toggled);
     return upsertCollectionItem<TaskItem>('tasks', toggled);
@@ -341,9 +350,15 @@ export const StorageService = {
     const current = await loadCollection<GoalItem>('goals');
     const target = current.find((g) => g.id === id);
     if (!target) return current;
+    const user =
+      target.spaceId && target.spaceId !== 'personal' ? await AuthService.getCurrentUser() : null;
     return upsertCollectionItem<GoalItem>('goals', {
       ...target,
       progress: Math.min(100, Math.max(0, progress)),
+      updatedAt: Date.now(),
+      ...(user && !user.isAnonymous
+        ? { updatedBy: { id: user.uid, name: user.displayName } }
+        : {}),
     });
   },
   deleteGoal: (id: string) => deleteCollectionItem<GoalItem>('goals', id),

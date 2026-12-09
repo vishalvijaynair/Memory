@@ -19,6 +19,7 @@ import { CheckmarkSmallIcon } from '../components/icons/CheckmarkSmallIcon';
 import { CreateTaskModal } from '../components/forms/CreateTaskModal';
 import { useSpaces } from '../context/SpacesContext';
 import { StorageService } from '../services/storage';
+import { formatAuthorAttribution } from '../utils/authorLabel';
 import { TaskItem } from '../types';
 import colors from '../constants/colors';
 import { commonStyles, METRICS } from '../constants/styles';
@@ -33,7 +34,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   openCreateDirectly = false,
 }) => {
   const insets = useSafeAreaInsets();
-  const { activeSpace, activeSpaceId, buildItemAuthor } = useSpaces();
+  const { activeSpace, activeSpaceId, currentUser, buildItemAuthor, buildEditorAuthor } = useSpaces();
   const [tasks, setTasks] = useState<TaskItem[]>(() => StorageService.getTasksSync() || []);
   const [loading, setLoading] = useState<boolean>(() => !StorageService.getTasksSync());
   const [searchQuery, setSearchQuery] = useState('');
@@ -66,6 +67,8 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
       ...(taskData as TaskItem),
       spaceId: taskData.spaceId || activeSpaceId,
       createdBy: buildItemAuthor(taskData.createdBy || editingTask?.createdBy),
+      updatedBy: editingTask ? buildEditorAuthor() : undefined,
+      updatedAt: editingTask ? Date.now() : undefined,
     };
     const updated = await StorageService.saveTask(toSave);
     setTasks(updated);
@@ -237,11 +240,14 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                       ⏰ {item.dueDate || ""}{item.dueDate && item.dueTime ? " • " : ""}{item.dueTime || ""}
                     </Text>
                   ) : null}
-                  {item.createdBy && (
-                    <View style={styles.authorBadge}>
-                      <Text style={styles.authorBadgeText}>👤 {item.createdBy.name}</Text>
-                    </View>
-                  )}
+                  {(() => {
+                    const label = formatAuthorAttribution(item.createdBy, item.updatedBy, currentUser?.uid);
+                    return label ? (
+                      <View style={styles.authorBadge}>
+                        <Text style={styles.authorBadgeText}>👤 {label}</Text>
+                      </View>
+                    ) : null;
+                  })()}
                 </View>
               </TouchableOpacity>
 

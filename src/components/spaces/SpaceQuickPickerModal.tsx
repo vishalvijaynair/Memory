@@ -26,11 +26,11 @@ export const SpaceQuickPickerModal: React.FC<SpaceQuickPickerModalProps> = ({
   onOpenHub,
 }) => {
   const insets = useSafeAreaInsets();
-  const { spaces, activeSpaceId, isCloudUnlocked, switchSpace } = useSpaces();
+  const { spaces, activeSpaceId, isSignedIn, isCloudUnlocked, switchSpace } = useSpaces();
 
   const handleSelect = async (spaceId: string) => {
     onClose();
-    if (spaceId === 'cloud_personal' && !isCloudUnlocked) {
+    if (spaceId !== 'personal' && (!isSignedIn || (spaceId === 'cloud_personal' && !isCloudUnlocked))) {
       onOpenHub();
       return;
     }
@@ -94,7 +94,8 @@ export const SpaceQuickPickerModal: React.FC<SpaceQuickPickerModalProps> = ({
                   style={styles.footerBtn}
                   onPress={() => {
                     onClose();
-                    onOpenCreateCircle();
+                    if (isSignedIn) onOpenCreateCircle();
+                    else onOpenHub();
                   }}
                 >
                   <Text style={styles.footerBtnText}>+ Create / Join Circle</Text>
