@@ -44,7 +44,7 @@ export const APP_CONFIG: AppConfig = {
     paragraphs: [
       'Memory brings your notes, tasks, events, and goals into one fast, dark-mode space — while giving you complete control over what stays strictly on your phone and what syncs with the people you trust.',
       'By default, Memory opens directly in your offline Local Note vault with zero forced sign-ins or trackers.',
-      'Whenever you want multi-device backup or group collaboration, switch to Cloud Personal or create an encrypted Shared Circle.',
+      'Whenever you want multi-device backup or group collaboration, sign in to sync Cloud Notes or create an encrypted Shared Circle.',
     ],
     spacesGuide: [
       {
@@ -54,8 +54,8 @@ export const APP_CONFIG: AppConfig = {
       },
       {
         icon: '☁️',
-        title: 'Cloud Personal (E2EE Sync)',
-        desc: 'Backed up across your devices under your account and locked with your Master Sync Passphrase.',
+        title: 'Cloud Notes (Account Backup)',
+        desc: 'Synced across your devices when you sign in with your email and password — restored automatically if you reinstall.',
       },
       {
         icon: '👥',
@@ -71,8 +71,8 @@ export const APP_CONFIG: AppConfig = {
       'Your Local Note never leaves your device, and all Cloud & Shared Circle memories are encrypted on-device before syncing.',
     points: [
       'Local Note Stays Offline: Personal offline memories are never uploaded to Firebase or external servers.',
-      'End-to-End Encrypted Cloud: Cloud Personal and Shared Circle titles, notes, tasks, events, and goals are encrypted with AES-256-CBC + HMAC-SHA256 before leaving your phone.',
-      'Zero Plaintext on Server: Encryption keys are derived via PBKDF2 from your passphrase and stored only in your device keyring (or backed up encrypted under your Master Passphrase).',
+      'End-to-End Encrypted Cloud: Cloud Notes and Shared Circle titles, notes, tasks, events, and goals are encrypted with AES-256-CBC + HMAC-SHA256 before leaving your phone.',
+      'Zero Plaintext on Server: Encryption keys are derived via PBKDF2 from your password and backed up encrypted under your account.',
       'No Ads or Analytics Tracking: Memory never tracks behavior or sells personal data.',
     ],
   },

@@ -45,11 +45,11 @@ export const DEFAULT_PERSONAL_SPACE: Space = {
 
 export const DEFAULT_CLOUD_SPACE: Space = {
   id: 'cloud_personal',
-  name: 'Cloud Personal',
+  name: 'Cloud Notes',
   type: 'cloud_personal',
   icon: '☁️',
   color: '#60A5FA',
-  description: 'Encrypted private sync across your devices',
+  description: 'Private memories backed up to your account',
   isEncrypted: true,
   createdAt: 1700000000001,
 };

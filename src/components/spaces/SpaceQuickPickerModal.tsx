@@ -30,6 +30,10 @@ export const SpaceQuickPickerModal: React.FC<SpaceQuickPickerModalProps> = ({
 
   const handleSelect = async (spaceId: string) => {
     onClose();
+    if (spaceId === 'cloud_personal' && !isCloudUnlocked) {
+      onOpenHub();
+      return;
+    }
     await switchSpace(spaceId);
   };
 
@@ -52,7 +56,7 @@ export const SpaceQuickPickerModal: React.FC<SpaceQuickPickerModalProps> = ({
                       : space.type === 'cloud_personal'
                       ? isCloudUnlocked
                         ? 'Synced'
-                        : 'Locked'
+                        : 'Sign in required'
                       : `${space.members?.length || 1} members`;
 
                   return (

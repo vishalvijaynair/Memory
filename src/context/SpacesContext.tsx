@@ -56,8 +56,15 @@ interface SpacesContextType {
   }) => Promise<Space>;
   joinCircleWithCode: (code: string, password: string) => Promise<Space>;
   deleteCircle: (spaceId: string) => Promise<void>;
-  signInEmail: (email: string, password: string) => Promise<UserAccount>;
-  signUpEmail: (email: string, password: string, displayName?: string) => Promise<UserAccount>;
+  signInEmail: (
+    email: string,
+    password: string
+  ) => Promise<{ user: UserAccount; cloudUnlocked: boolean; restoredCirclesCount: number }>;
+  signUpEmail: (
+    email: string,
+    password: string,
+    displayName?: string
+  ) => Promise<{ user: UserAccount; cloudUnlocked: boolean; restoredCirclesCount: number }>;
   signOutAccount: () => Promise<void>;
   unlockCloudVault: (passphrase: string) => Promise<{ restoredCirclesCount: number; initialized: boolean }>;
   refreshSpaces: () => Promise<void>;
@@ -150,7 +157,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       },
       (err) => setAuthError(err.message)
     );
-  }, [currentUser]);
+  }, [currentUser, isCloudUnlocked]);
 
   useEffect(() => {
     if (activeSpaceId === 'personal') return;
@@ -327,23 +334,49 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const signInEmail = useCallback(
-    async (email: string, password: string): Promise<UserAccount> => {
+    async (email: string, password: string) => {
       await StorageService.clearCloudData();
       const user = await AuthService.signInWithEmail(email, password);
+      let cloudUnlocked = false;
+      let restoredCirclesCount = 0;
+
+      try {
+        const res = await UserVaultSyncService.unlockOrInitializeVault(user.uid, password);
+        cloudUnlocked = true;
+        restoredCirclesCount = res.restoredCirclesCount;
+        setIsCloudUnlocked(true);
+        setHasCloudBackup(true);
+      } catch (err) {
+        console.warn('[SpacesContext] Auto cloud unlock failed with login password:', err);
+        await refreshCloudState(user.uid);
+      }
+
       setCurrentUser(user);
       setActiveSpaceId('personal');
-      await refreshCloudState(user.uid);
-      return user;
+      return { user, cloudUnlocked, restoredCirclesCount };
     },
     [refreshCloudState]
   );
 
   const signUpEmail = useCallback(
-    async (email: string, password: string, displayName?: string): Promise<UserAccount> => {
+    async (email: string, password: string, displayName?: string) => {
       const user = await AuthService.signUpOrUpgradeEmail(email, password, displayName);
+      let cloudUnlocked = false;
+      let restoredCirclesCount = 0;
+
+      try {
+        const res = await UserVaultSyncService.unlockOrInitializeVault(user.uid, password);
+        cloudUnlocked = true;
+        restoredCirclesCount = res.restoredCirclesCount;
+        setIsCloudUnlocked(true);
+        setHasCloudBackup(true);
+      } catch (err) {
+        console.warn('[SpacesContext] Auto cloud init failed on signup:', err);
+        await refreshCloudState(user.uid);
+      }
+
       setCurrentUser(user);
-      await refreshCloudState(user.uid);
-      return user;
+      return { user, cloudUnlocked, restoredCirclesCount };
     },
     [refreshCloudState]
   );

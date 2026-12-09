@@ -140,8 +140,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
       ? 'Local Note • Offline'
       : activeSpace.type === 'cloud_personal'
       ? isCloudUnlocked
-        ? 'Cloud Personal • Synced'
-        : 'Cloud Personal • Locked'
+        ? 'Cloud Notes • Synced'
+        : 'Cloud Notes • Locked'
       : `${activeSpace.name} • Shared`;
 
   const spacePillAccent = activeSpace.color || '#4ADE80';
@@ -206,12 +206,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
           </View>
           <View style={styles.lockedVaultTextCol}>
             <Text style={styles.lockedVaultTitle}>
-              {isPersonalLocked ? 'Local Vault is Locked' : 'Cloud Personal Locked'}
+              {isPersonalLocked ? 'Local Vault is Locked' : 'Cloud Notes Locked'}
             </Text>
             <Text style={styles.lockedVaultDesc}>
               {isPersonalLocked
                 ? 'Tap to enter PIN and view offline memories'
-                : 'Tap to enter Sync Passphrase and unlock cloud backup'}
+                : 'Tap to sign in and sync your cloud memories'}
             </Text>
           </View>
           <View style={styles.unlockPill}>

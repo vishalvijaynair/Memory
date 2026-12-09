@@ -407,18 +407,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </Text>
                   </View>
                   <View style={styles.vaultStatusRow}>
-                    <Text style={styles.vaultStatusLabel}>Master Passphrase:</Text>
+                    <Text style={styles.vaultStatusLabel}>Cloud Backup:</Text>
                     <Text
                       style={[
                         styles.vaultStatusValue,
                         { color: isCloudUnlocked ? '#4ADE80' : '#60A5FA' },
                       ]}
                     >
-                      {isCloudUnlocked ? '🔐 Unlocked & Syncing' : '🔑 Locked / Not Enabled'}
+                      {isCloudUnlocked ? '🔐 Synced with Account' : '🔑 Sign in via Cloud Hub'}
                     </Text>
                   </View>
                   <Text style={[styles.paragraph, { marginTop: 6, marginBottom: 0 }]}>
-                    Manage your Email account, Cloud Personal passphrase, and Shared Circle keys from the top-right 🔒 / ☁️ button on Home.
+                    Sign in, restore your Cloud Notes & circles, or manage Shared Circle keys from the top-right 🔒 / ☁️ button on Home.
                   </Text>
                 </View>
 

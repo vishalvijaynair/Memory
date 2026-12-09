@@ -95,7 +95,7 @@ export const ItemsSyncService = {
                   return {
                     id: d.id,
                     spaceId,
-                    title: '🔒 Encrypted Memory (Passphrase Required)',
+                    title: '🔒 Encrypted Memory (Sign In Required)',
                     completed: false,
                     date: '',
                     content: '',
@@ -142,7 +142,7 @@ export const ItemsSyncService = {
     if (!keyHex) {
       throw new Error(
         spaceId === 'cloud_personal'
-          ? 'Cloud Personal is locked. Enter your Sync Passphrase first.'
+          ? 'Cloud Notes locked. Sign in to unlock.'
           : 'Missing encryption key for this circle. Re-join with password.'
       );
     }

@@ -65,6 +65,21 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
   const sharedCircles = spaces.filter((s) => s.type === 'shared');
 
   const handleSelectSpace = async (spaceId: string) => {
+    if (spaceId === 'cloud_personal' && !isCloudUnlocked) {
+      if (firebaseStatus.isAnonymous) {
+        setShowAuthForm(true);
+        Alert.alert(
+          'Sign In Required',
+          'Create an account or log in first so your Cloud Notes and Shared Circles are saved across devices.'
+        );
+      } else {
+        Alert.alert(
+          'Unlock Cloud Notes',
+          'Enter your password below to unlock Cloud Notes.'
+        );
+      }
+      return;
+    }
     onClose();
     await switchSpace(spaceId);
   };
@@ -98,12 +113,24 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
       if (authMode === 'signup') {
         await signUpEmail(email.trim(), password, displayName.trim() || undefined);
         Alert.alert(
-          'Account Linked ✅',
-          'Your account is saved. Your Shared Circles and Cloud Personal now follow this account across devices.'
+          'Account Saved ✅',
+          'Your Cloud Notes and Shared Circles are now encrypted and backed up to your account.'
         );
       } else {
-        await signInEmail(email.trim(), password);
-        Alert.alert('Signed In ✅', 'Welcome back! Enter your Master Sync Passphrase below to unlock Cloud Personal & restore your circle keys.');
+        const res = await signInEmail(email.trim(), password);
+        if (res.cloudUnlocked) {
+          Alert.alert(
+            'Welcome Back ✅',
+            res.restoredCirclesCount > 0
+              ? `Cloud Notes unlocked and ${res.restoredCirclesCount} shared circle(s) restored.`
+              : 'Your Cloud Notes and account data are ready.'
+          );
+        } else {
+          Alert.alert(
+            'Signed In ✅',
+            'Enter your previous sync password below Cloud Notes to unlock your encrypted backup.'
+          );
+        }
       }
       setShowAuthForm(false);
       setEmail('');
@@ -118,7 +145,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
 
   const handleUnlockOrInitCloud = async () => {
     if (passphrase.length < 6) {
-      Alert.alert('Passphrase Too Short', 'Use at least 6 characters for your Master Sync Passphrase.');
+      Alert.alert('Password Too Short', 'Enter at least 6 characters.');
       return;
     }
     setUnlockLoading(true);
@@ -126,13 +153,13 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
       const res = await unlockCloudVault(passphrase);
       setPassphrase('');
       Alert.alert(
-        res.initialized ? 'Cloud E2EE Enabled 🔐' : 'Cloud & Keyring Restored 🔓',
+        res.initialized ? 'Cloud Backup Enabled 🔐' : 'Cloud Notes Restored 🔓',
         res.initialized
-          ? 'Your Cloud Personal space and encrypted circle keyring backup are active.'
-          : `Cloud Personal unlocked and ${res.restoredCirclesCount} shared circle key(s) restored.`
+          ? 'Your Cloud Notes and Shared Circle keys are now backed up.'
+          : `Cloud Notes unlocked and ${res.restoredCirclesCount} shared circle(s) restored.`
       );
     } catch (err: any) {
-      Alert.alert('Unlock Failed', err?.message || 'Incorrect passphrase.');
+      Alert.alert('Unlock Failed', err?.message || 'Incorrect password.');
     } finally {
       setUnlockLoading(false);
     }
@@ -255,15 +282,17 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
                       : firebaseStatus.error
                       ? '🔴 Sync Connection Error'
                       : firebaseStatus.isAnonymous
-                      ? '👤 Guest Device Session'
+                      ? '☁️ Cloud Backup & Login'
                       : `✅ ${firebaseStatus.email}`}
                   </Text>
                   <Text style={styles.accountSub}>
                     {firebaseStatus.error
                       ? firebaseStatus.error
                       : firebaseStatus.isAnonymous
-                      ? 'Save your email so your Cloud notes & 5 circles restore on reinstall'
-                      : `Account UID: ${firebaseStatus.uid?.slice(0, 10)}...`}
+                      ? sharedCircles.length > 0
+                        ? `Save your email to back up Cloud Notes & your ${sharedCircles.length} circle(s) across reinstalls`
+                        : 'Log in or create an account so your Cloud Notes & circles restore if you remove the app'
+                      : 'Cloud Notes & Shared Circles are backed up to this account'}
                   </Text>
                 </View>
 
@@ -292,13 +321,13 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
                       style={[styles.authModeTab, authMode === 'signup' && styles.authModeTabActive]}
                       onPress={() => setAuthMode('signup')}
                     >
-                      <Text style={styles.authModeText}>Link / Create Account</Text>
+                      <Text style={styles.authModeText}>Create Account</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.authModeTab, authMode === 'signin' && styles.authModeTabActive]}
                       onPress={() => setAuthMode('signin')}
                     >
-                      <Text style={styles.authModeText}>Existing Login</Text>
+                      <Text style={styles.authModeText}>Log In</Text>
                     </TouchableOpacity>
                   </View>
 
@@ -337,15 +366,15 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
                       {authLoading
                         ? 'Please wait...'
                         : authMode === 'signup'
-                        ? 'Save Account & Keep Circles'
-                        : 'Sign In to Account'}
+                        ? 'Create Account & Save Data'
+                        : 'Log In & Restore Data'}
                     </Text>
                   </TouchableOpacity>
                 </View>
               )}
             </View>
 
-            {/* Cloud Personal Space + Master Sync Passphrase */}
+            {/* Cloud Notes Space */}
             {cloudSpace && (
               <View
                 style={[
@@ -372,19 +401,21 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
                     </View>
                     <Text style={styles.spaceDesc}>
                       {isCloudUnlocked
-                        ? '🔐 Unlocked • Encrypted sync & circle backup active'
+                        ? '🔐 Synced & backed up to your account'
+                        : firebaseStatus.isAnonymous
+                        ? 'Sign in above to save personal notes across devices & reinstalls'
                         : hasCloudBackup
-                        ? '🔑 Locked • Enter Master Passphrase to restore cloud'
-                        : 'Set 1 Master Passphrase to sync personal notes & circle keys'}
+                        ? '🔑 Enter your sync password below to unlock backup'
+                        : 'Confirm your password below to enable Cloud Notes backup'}
                     </Text>
                   </View>
                 </TouchableOpacity>
 
-                {!isCloudUnlocked && (
+                {!firebaseStatus.isAnonymous && !isCloudUnlocked && (
                   <View style={styles.passphraseRow}>
                     <TextInput
                       style={[styles.input, { flex: 1, marginTop: 0 }]}
-                      placeholder={hasCloudBackup ? 'Enter Master Sync Passphrase' : 'Create Master Sync Passphrase (6+ chars)'}
+                      placeholder={hasCloudBackup ? 'Enter previous sync password' : 'Enter account password'}
                       placeholderTextColor={colors.TEXT_MUTED}
                       value={passphrase}
                       onChangeText={setPassphrase}
