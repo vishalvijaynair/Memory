@@ -111,6 +111,27 @@ async function syncSharedItem<T extends BaseItem>(col: ItemType, item: T): Promi
   }
 }
 
+async function purgeOrphanedItems(validSpaces: Space[]): Promise<void> {
+  const validIds = new Set(validSpaces.map((s) => s.id));
+  let changed = false;
+  for (const col of ['notes', 'tasks', 'events', 'goals'] as ItemType[]) {
+    const current = await loadCollection<BaseItem>(col);
+    const removed = current.filter((item) => !validIds.has(item.spaceId || 'personal'));
+    if (removed.length > 0) {
+      const kept = current.filter((item) => validIds.has(item.spaceId || 'personal'));
+      itemCaches[col] = kept;
+      await AsyncStorage.setItem(COLLECTION_KEYS[col], JSON.stringify(kept)).catch(() => {});
+      if (col === 'tasks') {
+        removed.forEach((t) => NotificationService.cancel(`task-${t.id}`));
+      } else if (col === 'events') {
+        removed.forEach((e) => NotificationService.cancel(`event-${e.id}`));
+      }
+      changed = true;
+    }
+  }
+  if (changed) StorageService.notifyListeners();
+}
+
 async function loadCollection<T extends BaseItem>(col: ItemType): Promise<T[]> {
   if (itemCaches[col] !== null) return itemCaches[col] as T[];
   try {
@@ -364,6 +385,7 @@ export const StorageService = {
         if (result.length !== parsed.length) {
           await AsyncStorage.setItem(STORAGE_KEYS.SPACES, JSON.stringify(result));
         }
+        await purgeOrphanedItems(result);
         return result;
       }
     } catch (e) {
@@ -371,12 +393,14 @@ export const StorageService = {
     }
     spacesCache = DEFAULT_SPACES;
     await AsyncStorage.setItem(STORAGE_KEYS.SPACES, JSON.stringify(DEFAULT_SPACES)).catch(() => {});
+    await purgeOrphanedItems(DEFAULT_SPACES);
     return DEFAULT_SPACES;
   },
 
   async saveSpaces(spaces: Space[]): Promise<Space[]> {
     spacesCache = spaces;
     await AsyncStorage.setItem(STORAGE_KEYS.SPACES, JSON.stringify(spaces)).catch(() => {});
+    await purgeOrphanedItems(spaces);
     return spaces;
   },
 

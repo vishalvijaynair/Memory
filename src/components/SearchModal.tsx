@@ -31,10 +31,6 @@ interface SearchResultItem {
   extraInfo?: string;
   isCompleted?: boolean;
   dateStr?: string;
-  spaceId?: string;
-  spaceName?: string;
-  spaceIcon?: string;
-  spaceColor?: string;
 }
 
 interface SearchModalProps {
@@ -49,7 +45,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   onNavigateToScreen,
 }) => {
   const insets = useSafeAreaInsets();
-  const { spaces, isVaultUnlocked, vaultSettings } = useSpaces();
+  const { activeSpaceId, activeSpace, isVaultUnlocked, vaultSettings, isCloudUnlocked } = useSpaces();
   const [query, setQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<SearchFilterType>('all');
 
@@ -64,7 +60,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       setQuery('');
       setActiveFilter('all');
     }
-  }, [visible]);
+  }, [visible, activeSpaceId]);
 
   const loadAllData = async () => {
     const [n, t, e, g] = await Promise.all([
@@ -80,23 +76,19 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   };
 
   const allItems: SearchResultItem[] = useMemo(() => {
+    if (activeSpaceId === 'personal' && vaultSettings.isPinSet && !isVaultUnlocked) return [];
+    if (activeSpaceId === 'cloud_personal' && !isCloudUnlocked) return [];
+
+    const inActiveSpace = (spaceId?: string) => (spaceId || 'personal') === activeSpaceId;
     const list: SearchResultItem[] = [];
-    const isPersonalLocked = vaultSettings.isPinSet && !isVaultUnlocked;
-    const getSpace = (spaceId?: string) => spaces.find((s) => s.id === (spaceId || 'personal'));
 
     notes.forEach((item) => {
-      const sId = item.spaceId || 'personal';
-      if (sId === 'personal' && isPersonalLocked) return;
-      const sp = getSpace(sId);
+      if (!inActiveSpace(item.spaceId)) return;
       list.push({
         id: item.id,
         type: 'note',
         title: item.title,
         subtitle: item.content?.trim() || undefined,
-        spaceId: sId,
-        spaceName: sp?.name,
-        spaceIcon: sp?.icon,
-        spaceColor: sp?.color,
         dateStr: item.updatedAt
           ? new Date(item.updatedAt).toLocaleDateString('en-US', {
               month: 'short',
@@ -107,19 +99,13 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     });
 
     tasks.forEach((item) => {
-      const sId = item.spaceId || 'personal';
-      if (sId === 'personal' && isPersonalLocked) return;
-      const sp = getSpace(sId);
+      if (!inActiveSpace(item.spaceId)) return;
       list.push({
         id: item.id,
         type: 'task',
         title: item.title,
         subtitle: item.description?.trim() || undefined,
         isCompleted: item.completed,
-        spaceId: sId,
-        spaceName: sp?.name,
-        spaceIcon: sp?.icon,
-        spaceColor: sp?.color,
         extraInfo: item.dueDate
           ? `${item.dueDate}${item.dueTime ? ' ' + item.dueTime : ''}`
           : undefined,
@@ -127,42 +113,30 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     });
 
     events.forEach((item) => {
-      const sId = item.spaceId || 'personal';
-      if (sId === 'personal' && isPersonalLocked) return;
-      const sp = getSpace(sId);
+      if (!inActiveSpace(item.spaceId)) return;
       const locationNote = [item.location, item.notes].filter(Boolean).join(' • ');
       list.push({
         id: item.id,
         type: 'event',
         title: item.title,
         subtitle: locationNote || undefined,
-        spaceId: sId,
-        spaceName: sp?.name,
-        spaceIcon: sp?.icon,
-        spaceColor: sp?.color,
         extraInfo: `${item.date}${item.time ? ' at ' + item.time : ''}`,
       });
     });
 
     goals.forEach((item) => {
-      const sId = item.spaceId || 'personal';
-      if (sId === 'personal' && isPersonalLocked) return;
-      const sp = getSpace(sId);
+      if (!inActiveSpace(item.spaceId)) return;
       list.push({
         id: item.id,
         type: 'goal',
         title: item.title,
         subtitle: item.description?.trim() || undefined,
-        spaceId: sId,
-        spaceName: sp?.name,
-        spaceIcon: sp?.icon,
-        spaceColor: sp?.color,
         extraInfo: item.targetDate ? `Target: ${item.targetDate}` : undefined,
       });
     });
 
     return list;
-  }, [notes, tasks, events, goals, spaces, isVaultUnlocked, vaultSettings]);
+  }, [notes, tasks, events, goals, activeSpaceId, isVaultUnlocked, vaultSettings, isCloudUnlocked]);
 
   const filteredResults = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -254,7 +228,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             <SearchBar
               value={query}
               onChangeText={setQuery}
-              placeholder="Search all memories..."
+              placeholder={`Search ${activeSpace.name}...`}
               autoFocus={true}
             />
           </View>
@@ -311,12 +285,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         {filteredResults.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Text style={styles.emptyTitle}>
-              {query.trim().length > 0 ? 'No matching memories' : 'Search your memory'}
+              {query.trim().length > 0 ? 'No matching memories' : `No memories in ${activeSpace.name}`}
             </Text>
             <Text style={styles.emptySubtitle}>
               {query.trim().length > 0
-                ? `No items found matching "${query}". Try different keywords.`
-                : 'Instantly find any note, task, scheduled event, or life goal.'}
+                ? `No items found matching "${query}" in ${activeSpace.name}.`
+                : `Notes, tasks, events, and goals in ${activeSpace.name} will appear here.`}
             </Text>
           </View>
         ) : (
@@ -349,37 +323,15 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                         >
                           {item.title}
                         </Text>
-                        <View style={styles.badgesWrapper}>
-                          {item.spaceName && (
-                            <View
-                              style={[
-                                styles.spaceBadge,
-                                {
-                                  backgroundColor: (item.spaceColor || colors.TEXT_MUTED) + '20',
-                                  borderColor: (item.spaceColor || colors.TEXT_MUTED) + '50',
-                                },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.spaceBadgeText,
-                                  { color: item.spaceColor || colors.WHITE },
-                                ]}
-                              >
-                                {item.spaceIcon} {item.spaceName}
-                              </Text>
-                            </View>
-                          )}
-                          <View
-                            style={[
-                              styles.typeBadge,
-                              { backgroundColor: typeColor + '20', borderColor: typeColor + '50' },
-                            ]}
-                          >
-                            <Text style={[styles.typeBadgeText, { color: typeColor }]}>
-                              {item.type.toUpperCase()}
-                            </Text>
-                          </View>
+                        <View
+                          style={[
+                            styles.typeBadge,
+                            { backgroundColor: typeColor + '20', borderColor: typeColor + '50' },
+                          ]}
+                        >
+                          <Text style={[styles.typeBadgeText, { color: typeColor }]}>
+                            {item.type.toUpperCase()}
+                          </Text>
                         </View>
                       </View>
 
@@ -507,21 +459,6 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 6,
     borderWidth: 1,
-  },
-  badgesWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  spaceBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    borderWidth: 1,
-  },
-  spaceBadgeText: {
-    fontSize: 9,
-    fontWeight: '700',
   },
   typeBadgeText: {
     fontSize: 9,

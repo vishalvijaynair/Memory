@@ -205,21 +205,11 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const openPinSetup = useCallback(() => {
-    setPinModal({
-      visible: true,
-      mode: 'setup',
-      title: 'Create Passcode',
-      subtitle: 'Set a 4-digit PIN for your Local Note Vault',
-    });
+    setPinModal({ visible: true, mode: 'setup' });
   }, []);
 
   const openPinChange = useCallback(() => {
-    setPinModal({
-      visible: true,
-      mode: 'change',
-      title: 'Change Passcode',
-      subtitle: 'Enter your current and new 4-digit PIN',
-    });
+    setPinModal({ visible: true, mode: 'change' });
   }, []);
 
   const closePinModal = useCallback(() => {

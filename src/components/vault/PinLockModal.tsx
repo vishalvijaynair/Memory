@@ -101,6 +101,7 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
         if (enteredPin === tempFirstPin) {
           await setPin(enteredPin);
           onSuccess();
+          Alert.alert('Passcode Set 🔒', 'Your Local Note vault is now PIN protected.');
         } else {
           triggerShake('Passcodes do not match. Try again.');
           setSetupStep(1);
@@ -124,8 +125,9 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
         if (enteredPin === tempFirstPin) {
           await setPin(enteredPin);
           onSuccess();
+          Alert.alert('Passcode Changed 🔒', 'Your Local Note vault PIN has been updated.');
         } else {
-          triggerShake('New passcodes do not match.');
+          triggerShake('New passcodes do not match. Try again.');
           setChangeStep(2);
           setTempFirstPin('');
         }
@@ -136,7 +138,7 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
   const handleForgotPin = () => {
     Alert.alert(
       'Reset Passcode?',
-      'Resetting your passcode will remove the lock on your personal vault. Your existing notes, tasks, events, and goals will be preserved.',
+      'Resetting your passcode will remove the lock on your local vault. Your existing notes, tasks, events, and goals will be preserved.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -153,32 +155,30 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
   };
 
   const getHeaderTitle = () => {
-    if (title) return title;
     if (mode === 'setup') {
-      return setupStep === 1 ? 'Create Passcode' : 'Confirm Passcode';
+      return setupStep === 1 ? 'Create Passcode' : 'Confirm New Passcode';
     }
     if (mode === 'change') {
-      if (changeStep === 1) return 'Current Passcode';
-      if (changeStep === 2) return 'New Passcode';
-      return 'Confirm New Passcode';
+      if (changeStep === 1) return 'Enter Current PIN';
+      if (changeStep === 2) return 'Enter New PIN';
+      return 'Confirm New PIN';
     }
-    return 'Personal Vault';
+    return title || 'Local Note Vault';
   };
 
   const getHeaderSubtitle = () => {
     if (errorMessage) return errorMessage;
-    if (subtitle) return subtitle;
     if (mode === 'setup') {
       return setupStep === 1
-        ? 'Enter a 4-digit PIN for your personal space'
-        : 'Re-enter your 4-digit PIN to confirm';
+        ? 'Step 1 of 2 • Choose a 4-digit PIN'
+        : 'Step 2 of 2 • Re-enter your PIN to confirm';
     }
     if (mode === 'change') {
-      if (changeStep === 1) return 'Enter your current 4-digit PIN';
-      if (changeStep === 2) return 'Enter your new 4-digit PIN';
-      return 'Re-enter your new 4-digit PIN to confirm';
+      if (changeStep === 1) return 'Step 1 of 3 • Verify your current 4-digit PIN';
+      if (changeStep === 2) return 'Step 2 of 3 • Enter your new 4-digit PIN';
+      return 'Step 3 of 3 • Re-enter your new PIN to confirm';
     }
-    return 'Enter your 4-digit passcode to unlock';
+    return subtitle || 'Enter your 4-digit passcode to unlock';
   };
 
   return (

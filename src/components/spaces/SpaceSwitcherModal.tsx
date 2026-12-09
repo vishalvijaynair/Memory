@@ -139,15 +139,21 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent={true}
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.overlay}
       >
         <View
           style={[
             styles.container,
-            { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 },
+            { paddingTop: 18, paddingBottom: Math.max(insets.bottom, 12) },
           ]}
         >
           {/* Header */}
@@ -163,7 +169,11 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={styles.scroll}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
             {/* SECTION 1: PRIVATE (DEVICE ONLY) */}
             <Text style={styles.sectionHeading}>PRIVATE (DEVICE ONLY)</Text>
             {personalSpace && (
@@ -509,7 +519,8 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   container: {
-    height: '90%',
+    maxHeight: '90%',
+    flexShrink: 1,
     backgroundColor: colors.BACKGROUND_DARK,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,

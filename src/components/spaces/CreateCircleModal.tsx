@@ -124,15 +124,21 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={handleClose}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent={true}
+      statusBarTranslucent
+      onRequestClose={handleClose}
+    >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.overlay}
       >
         <View
           style={[
             styles.container,
-            { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 },
+            { paddingTop: 18, paddingBottom: Math.max(insets.bottom, 12) },
           ]}
         >
           {/* Header */}
@@ -163,7 +169,12 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
             {tab === 'create' ? (
               <View style={styles.formContainer}>
                 {/* Circle Icon Preview */}
@@ -344,6 +355,7 @@ const styles = StyleSheet.create({
   },
   container: {
     maxHeight: '90%',
+    flexShrink: 1,
     backgroundColor: colors.BACKGROUND_DARK,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
@@ -395,11 +407,15 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   scroll: {
+    flexShrink: 1,
     paddingHorizontal: 22,
-    paddingTop: 14,
+    paddingTop: 10,
+  },
+  scrollContent: {
+    paddingBottom: 20,
   },
   formContainer: {
-    paddingBottom: 32,
+    paddingBottom: 16,
   },
   previewContainer: {
     alignItems: 'center',
@@ -520,17 +536,17 @@ const styles = StyleSheet.create({
   },
   joinHero: {
     alignItems: 'center',
-    paddingVertical: 16,
+    paddingVertical: 8,
   },
   joinHeroIcon: {
-    fontSize: 38,
-    marginBottom: 8,
+    fontSize: 28,
+    marginBottom: 4,
   },
   joinHeroTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     color: colors.WHITE,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   joinHeroDesc: {
     fontSize: 13,
