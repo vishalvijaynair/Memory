@@ -33,6 +33,8 @@ const emojis = {
   STATUS_ERROR: '🔴',
   DROPDOWN_ARROW: '▾',
   BACKSPACE: '⌫',
+  PLAY: '▶',
+  STOP: '■',
 
   // Items, Reminders & Metadata
   CLOCK: '⏰',

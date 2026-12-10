@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Modal,
   View,
@@ -18,6 +18,7 @@ import { METRICS } from '../constants/styles';
 import { APP_CONFIG } from '../config/appConfig';
 import { useSpaces } from '../context/SpacesContext';
 import { StorageService } from '../services/storage';
+import { AudioService, PreviewStreamType } from '../services/audio';
 import { AppSettings } from '../types';
 
 const AppLogo = require('../assets/images/app_logo.png');
@@ -45,12 +46,77 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   } = useSpaces();
   const [activeTab, setActiveTab] = useState<'about' | 'privacy' | 'packages' | 'sound'>('about');
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [playingSound, setPlayingSound] = useState<string | null>(null);
+
+  const stopPreview = useCallback(() => {
+    AudioService.stop();
+    setPlayingSound((prev) => (prev !== null ? null : prev));
+  }, []);
+
+  const togglePreviewSound = useCallback(
+    (soundFile: string, streamType: PreviewStreamType) => {
+      if (playingSound === soundFile) {
+        stopPreview();
+        return;
+      }
+      setPlayingSound(soundFile);
+      AudioService.playPreview(soundFile, streamType, () => {
+        setPlayingSound((prev) => (prev === soundFile ? null : prev));
+      });
+    },
+    [playingSound, stopPreview]
+  );
 
   useEffect(() => {
     if (visible) {
       StorageService.getSettings().then(setSettings);
     }
-  }, [visible]);
+    if (!visible || activeTab !== 'sound') {
+      stopPreview();
+    }
+  }, [visible, activeTab, stopPreview]);
+
+  useEffect(() => stopPreview, [stopPreview]);
+
+  const renderSoundOptions = <T extends string>(
+    options: readonly { label: string; value: T }[],
+    selectedValue: T,
+    streamType: PreviewStreamType,
+    onSelect: (value: T) => void
+  ) => (
+    <View style={styles.radioGroup}>
+      {options.map((opt) => {
+        const isSelected = selectedValue === opt.value;
+        const isPlaying = playingSound === opt.value;
+        return (
+          <View key={opt.value} style={styles.soundOptionRow}>
+            <TouchableOpacity
+              style={styles.soundSelectTouch}
+              onPress={() => onSelect(opt.value)}
+              activeOpacity={0.75}
+            >
+              <View style={[styles.radioCircle, isSelected && styles.radioCircleActive]}>
+                {isSelected && <View style={styles.radioDot} />}
+              </View>
+              <Text style={styles.radioLabel}>{opt.label}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.previewSoundBtn, isPlaying && styles.previewSoundBtnActive]}
+              onPress={() => togglePreviewSound(opt.value, streamType)}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel={isPlaying ? `Stop ${opt.label}` : `Preview ${opt.label}`}
+            >
+              <Text style={[styles.previewSoundText, isPlaying && styles.previewSoundTextActive]}>
+                {isPlaying ? `${emojis.STOP} Stop` : `${emojis.PLAY} Play`}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        );
+      })}
+    </View>
+  );
 
   const handleUpdateSetting = async (updates: Partial<AppSettings>) => {
     const nextSettings = await StorageService.updateSettings(updates);
@@ -255,46 +321,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <View style={styles.divider} />
 
                 <Text style={styles.sectionHeading}>Notification Sound</Text>
-                <View style={styles.radioGroup}>
-                  {[
+                {renderSoundOptions(
+                  [
                     { label: 'Default Chime', value: 'notification_sound.wav' },
                     { label: 'Sound 2', value: 'notif2.mp3' },
                     { label: 'Sound 3', value: 'notif3.mp3' },
-                  ].map((opt) => (
-                    <TouchableOpacity
-                      key={opt.value}
-                      style={styles.radioOption}
-                      onPress={() => handleUpdateSetting({ notificationSound: opt.value as AppSettings['notificationSound'] })}
-                    >
-                      <View style={[styles.radioCircle, settings.notificationSound === opt.value && styles.radioCircleActive]}>
-                        {settings.notificationSound === opt.value && <View style={styles.radioDot} />}
-                      </View>
-                      <Text style={styles.radioLabel}>{opt.label}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
+                  ] as const,
+                  settings.notificationSound,
+                  'notification',
+                  (notificationSound) => handleUpdateSetting({ notificationSound })
+                )}
 
                 <View style={styles.divider} />
 
                 <Text style={styles.sectionHeading}>Alarm Sound</Text>
-                <View style={styles.radioGroup}>
-                  {[
+                {renderSoundOptions(
+                  [
                     { label: 'Default Alarm', value: 'alarm.wav' },
                     { label: 'iPhone Alarm', value: 'alarm2.mp3' },
                     { label: 'Morning Flower', value: 'alarm3.mp3' },
-                  ].map((opt) => (
-                    <TouchableOpacity
-                      key={opt.value}
-                      style={styles.radioOption}
-                      onPress={() => handleUpdateSetting({ alarmSound: opt.value as AppSettings['alarmSound'] })}
-                    >
-                      <View style={[styles.radioCircle, settings.alarmSound === opt.value && styles.radioCircleActive]}>
-                        {settings.alarmSound === opt.value && <View style={styles.radioDot} />}
-                      </View>
-                      <Text style={styles.radioLabel}>{opt.label}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
+                  ] as const,
+                  settings.alarmSound,
+                  'alarm',
+                  (alarmSound) => handleUpdateSetting({ alarmSound })
+                )}
               </View>
             )}
 
@@ -688,6 +738,39 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  soundOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  soundSelectTouch: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 2,
+  },
+  previewSoundBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: colors.MODAL_ROW_BG,
+    borderWidth: 1,
+    borderColor: colors.BORDER_SUBTLE,
+  },
+  previewSoundBtnActive: {
+    borderColor: colors.VAULT_DANGER_RED,
+    backgroundColor: colors.BLACK_TRANSPARENT_30,
+  },
+  previewSoundText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.SPACE_CLOUD_BLUE,
+  },
+  previewSoundTextActive: {
+    color: colors.VAULT_DANGER_RED,
   },
   radioCircle: {
     width: 20,
