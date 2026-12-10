@@ -14,7 +14,9 @@ import notifee, {
   AuthorizationStatus,
   AndroidCategory,
 } from '@notifee/react-native';
-import { Platform, Linking } from 'react-native';
+import { Platform, Linking, PermissionsAndroid } from 'react-native';
+
+export type PermissionPromptResult = 'granted' | 'denied' | 'blocked';
 import { TaskItem, EventItem } from '../types';
 import { toTimestamp } from '../utils/dateTime';
 import { StorageService } from './storage';
@@ -81,13 +83,29 @@ export const NotificationService = {
     }
   },
 
-  async requestPermissions(): Promise<boolean> {
+  async requestPermissionsWithStatus(): Promise<PermissionPromptResult> {
     try {
+      if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
+        if (await this.checkPermissions()) return 'granted';
+        const res = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
+        );
+        if (res === PermissionsAndroid.RESULTS.GRANTED) return 'granted';
+        if (res === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) return 'blocked';
+        return 'denied';
+      }
+
       const settings = await notifee.requestPermission();
-      return settings.authorizationStatus >= AuthorizationStatus.AUTHORIZED;
+      return settings.authorizationStatus >= AuthorizationStatus.AUTHORIZED
+        ? 'granted'
+        : 'blocked';
     } catch {
-      return false;
+      return 'denied';
     }
+  },
+
+  async requestPermissions(): Promise<boolean> {
+    return (await this.requestPermissionsWithStatus()) === 'granted';
   },
 
   async openSettings(): Promise<void> {

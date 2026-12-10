@@ -10,7 +10,6 @@ import {
   AppState,
   Alert,
 } from 'react-native';
-import { AuthorizationStatus } from '@notifee/react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CloseIcon } from './icons/CloseIcon';
 import { BellIcon } from './icons/BellIcon';
@@ -67,29 +66,13 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
 
   const handleRequestPermission = async () => {
     try {
-      const status = await NotificationService.getAuthorizationStatus();
-      if (status === AuthorizationStatus.DENIED) {
-        Alert.alert(
-          'Notifications are Blocked',
-          'Notifications are currently disabled in your system settings. Please enable them to receive alerts for your tasks and events.',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Open Settings',
-              onPress: () => NotificationService.openSettings(),
-            },
-          ]
-        );
-        return;
-      }
+      const result = await NotificationService.requestPermissionsWithStatus();
+      setHasSystemPermission(result === 'granted');
 
-      const granted = await NotificationService.requestPermissions();
-      setHasSystemPermission(granted);
-
-      if (!granted) {
+      if (result === 'blocked') {
         Alert.alert(
           'Enable Notifications',
-          'To receive alerts for your reminders, please allow notifications in system settings.',
+          'Notifications are blocked in your system settings. Please allow them in Settings to receive alerts for your reminders.',
           [
             { text: 'Cancel', style: 'cancel' },
             {

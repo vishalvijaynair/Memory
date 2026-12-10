@@ -10,7 +10,6 @@ import {
   Alert,
   ScrollView,
 } from 'react-native';
-import { AuthorizationStatus } from '@notifee/react-native';
 import { BellIcon } from './icons/BellIcon';
 import { TaskIcon } from './icons/TaskIcon';
 import { EventIcon } from './icons/EventIcon';
@@ -51,11 +50,15 @@ export const NotificationPermissionModal: React.FC<NotificationPermissionModalPr
   const handleEnablePress = async () => {
     setRequesting(true);
     try {
-      const status = await NotificationService.getAuthorizationStatus();
-      if (status === AuthorizationStatus.DENIED) {
+      const result = await NotificationService.requestPermissionsWithStatus();
+      setRequesting(false);
+      if (result === 'granted') {
+        onGranted();
+        onClose();
+      } else if (result === 'blocked') {
         Alert.alert(
           'Notifications are Disabled',
-          'Notification permissions are currently turned off in your system settings. Please enable them to receive timely alerts for tasks and events.',
+          'Notification permissions are turned off in your system settings. Please enable them to receive timely alerts for tasks and events.',
           [
             { text: 'Maybe Later', style: 'cancel', onPress: onClose },
             {
@@ -66,17 +69,7 @@ export const NotificationPermissionModal: React.FC<NotificationPermissionModalPr
             },
           ]
         );
-        setRequesting(false);
-        return;
-      }
-
-      const granted = await NotificationService.requestPermissions();
-      setRequesting(false);
-      if (granted) {
-        onGranted();
-        onClose();
       } else {
-        // User denied in system prompt
         onClose();
       }
     } catch {
