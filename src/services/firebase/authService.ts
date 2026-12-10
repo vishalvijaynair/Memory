@@ -3,13 +3,27 @@ import {
   createUserWithEmailAndPassword,
   linkWithCredential,
   EmailAuthProvider,
+  GoogleAuthProvider,
+  signInWithCredential,
   updateProfile,
   signOut as fbSignOut,
   onAuthStateChanged,
   User as FirebaseUser,
 } from 'firebase/auth';
+import {
+  GoogleSignin,
+  isErrorWithCode,
+  isSuccessResponse,
+  statusCodes,
+} from '@react-native-google-signin/google-signin';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { auth, isFirebaseConfigured, getFirebaseInitError } from './firebaseConfig';
+import {
+  auth,
+  isFirebaseConfigured,
+  getFirebaseInitError,
+  GOOGLE_SIGNIN_WEB_CLIENT_ID,
+  isGoogleSignInConfigured,
+} from './firebaseConfig';
 
 const LOCAL_USER_STORAGE_KEY = '@memory_local_user_profile';
 
@@ -30,6 +44,19 @@ const formatFirebaseUser = (user: FirebaseUser): UserAccount => ({
 let cachedUser: UserAccount | null = null;
 let authPromise: Promise<UserAccount> | null = null;
 let lastAuthError: string | null = null;
+let googleConfigured = false;
+
+function ensureGoogleConfigured(): void {
+  if (googleConfigured) return;
+  if (!isGoogleSignInConfigured()) {
+    throw new Error('Google Sign-In is not configured. Add GOOGLE_WEB_CLIENT_ID to .env and rebuild.');
+  }
+  GoogleSignin.configure({
+    webClientId: GOOGLE_SIGNIN_WEB_CLIENT_ID,
+    offlineAccess: false,
+  });
+  googleConfigured = true;
+}
 
 export const AuthService = {
   getLastAuthError(): string | null {
@@ -134,7 +161,48 @@ export const AuthService = {
     return cachedUser;
   },
 
+  async signInWithGoogle(): Promise<UserAccount | null> {
+    if (!isFirebaseConfigured() || !auth) {
+      throw new Error('Firebase is not configured.');
+    }
+    ensureGoogleConfigured();
+
+    try {
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      const response = await GoogleSignin.signIn();
+      if (!isSuccessResponse(response)) {
+        return null;
+      }
+
+      const idToken = response.data.idToken;
+      if (!idToken) {
+        throw new Error('Google Sign-In did not return an ID token. Check GOOGLE_WEB_CLIENT_ID.');
+      }
+
+      const credential = GoogleAuthProvider.credential(idToken);
+      const userCred = await signInWithCredential(auth, credential);
+      lastAuthError = null;
+      cachedUser = formatFirebaseUser(userCred.user);
+      return cachedUser;
+    } catch (err: any) {
+      if (isErrorWithCode(err) && err.code === statusCodes.SIGN_IN_CANCELLED) {
+        return null;
+      }
+      throw err;
+    }
+  },
+
   async signOut(): Promise<void> {
+    if (isGoogleSignInConfigured()) {
+      try {
+        ensureGoogleConfigured();
+        if (GoogleSignin.hasPreviousSignIn()) {
+          await GoogleSignin.signOut();
+        }
+      } catch {
+        // Ignore Google sign-out errors when signing out of Firebase
+      }
+    }
     if (isFirebaseConfigured() && auth) {
       await fbSignOut(auth);
     }

@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSpaces } from '../../context/SpacesContext';
 import { CreateCircleModal } from './CreateCircleModal';
 import { CloseIcon } from '../icons/CloseIcon';
+import { GoogleIcon } from '../icons/GoogleIcon';
 import colors from '../../constants/colors';
 
 interface SpaceSwitcherModalProps {
@@ -41,6 +42,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
     deleteCircle,
     signInEmail,
     signUpEmail,
+    signInGoogle,
     signOutAccount,
     unlockCloudVault,
     retryFirebaseAuth,
@@ -55,6 +57,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   // Cloud Personal & Keyring Passphrase state
   const [passphrase, setPassphrase] = useState('');
@@ -159,6 +162,30 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
       Alert.alert('Account Error', err?.message || 'Could not authenticate.');
     } finally {
       setAuthLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setGoogleLoading(true);
+    try {
+      const res = await signInGoogle();
+      if (!res) return;
+      setShowAuthForm(false);
+      if (res.hasBackup) {
+        Alert.alert(
+          'Signed In with Google ✅',
+          'Enter your Cloud Sync Password below Cloud Notes to unlock your encrypted backup & shared circle keys.'
+        );
+      } else {
+        Alert.alert(
+          'Signed In with Google ✅',
+          'You can now create or join Shared Circles. Set a Cloud Sync Password below Cloud Notes to back up Cloud Notes & circle keys.'
+        );
+      }
+    } catch (err: any) {
+      Alert.alert('Google Sign-In Error', err?.message || 'Could not sign in with Google.');
+    } finally {
+      setGoogleLoading(false);
     }
   };
 
@@ -335,6 +362,26 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
 
               {showAuthForm && (
                 <View style={styles.inlineForm}>
+                  <TouchableOpacity
+                    style={[styles.googleBtn, (googleLoading || authLoading) && { opacity: 0.6 }]}
+                    onPress={handleGoogleSignIn}
+                    disabled={googleLoading || authLoading}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel="Continue with Google"
+                  >
+                    <GoogleIcon size={19} />
+                    <Text style={styles.googleBtnText}>
+                      {googleLoading ? 'Connecting to Google...' : 'Continue with Google'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <View style={styles.orDividerRow}>
+                    <View style={styles.orDividerLine} />
+                    <Text style={styles.orDividerText}>or use email & password</Text>
+                    <View style={styles.orDividerLine} />
+                  </View>
+
                   <View style={styles.authModeRow}>
                     <TouchableOpacity
                       style={[styles.authModeTab, authMode === 'signup' && styles.authModeTabActive]}
@@ -424,8 +471,8 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
                         : firebaseStatus.isAnonymous
                         ? 'Sign in above to save personal notes across devices & reinstalls'
                         : hasCloudBackup
-                        ? '🔑 Enter your sync password below to unlock backup'
-                        : 'Confirm your password below to enable Cloud Notes backup'}
+                        ? '🔑 Enter your Cloud Sync Password below to unlock & restore backup'
+                        : 'Set a Cloud Sync Password below to encrypt & back up Cloud Notes + circle keys'}
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -434,7 +481,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
                   <View style={styles.passphraseRow}>
                     <TextInput
                       style={[styles.input, { flex: 1, marginTop: 0 }]}
-                      placeholder={hasCloudBackup ? 'Enter previous sync password' : 'Enter account password'}
+                      placeholder={hasCloudBackup ? 'Enter Cloud Sync Password' : 'Set Cloud Sync Password (6+ chars)'}
                       placeholderTextColor={colors.TEXT_MUTED}
                       value={passphrase}
                       onChangeText={setPassphrase}
@@ -802,6 +849,45 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: colors.BORDER_ROW,
+  },
+  googleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 22,
+    height: 44,
+    paddingHorizontal: 16,
+    gap: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.12,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  googleBtnText: {
+    color: '#1F1F1F',
+    fontSize: 14,
+    fontWeight: '600',
+    letterSpacing: 0.15,
+  },
+  orDividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginVertical: 10,
+  },
+  orDividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.BORDER_ROW,
+  },
+  orDividerText: {
+    color: colors.TEXT_MUTED,
+    fontSize: 11,
+    fontWeight: '600',
   },
   authModeRow: {
     flexDirection: 'row',

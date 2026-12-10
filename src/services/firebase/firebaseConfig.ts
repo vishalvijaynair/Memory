@@ -14,6 +14,7 @@ import {
   FIREBASE_STORAGE_BUCKET,
   FIREBASE_MESSAGING_SENDER_ID,
   FIREBASE_APP_ID,
+  GOOGLE_WEB_CLIENT_ID,
 } from '@env';
 
 export const FIREBASE_CONFIG = {
@@ -24,6 +25,13 @@ export const FIREBASE_CONFIG = {
   messagingSenderId: FIREBASE_MESSAGING_SENDER_ID || '123456789012',
   appId: FIREBASE_APP_ID || '1:123456789012:web:placeholder_app_id',
 };
+
+export const GOOGLE_SIGNIN_WEB_CLIENT_ID =
+  GOOGLE_WEB_CLIENT_ID && !GOOGLE_WEB_CLIENT_ID.startsWith('your_google_')
+    ? GOOGLE_WEB_CLIENT_ID.trim()
+    : '';
+
+export const isGoogleSignInConfigured = (): boolean => Boolean(GOOGLE_SIGNIN_WEB_CLIENT_ID);
 
 export const isFirebaseConfigured = (): boolean => {
   return (

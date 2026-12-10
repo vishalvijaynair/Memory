@@ -68,6 +68,7 @@ interface SpacesContextType {
     password: string,
     displayName?: string
   ) => Promise<{ user: UserAccount; cloudUnlocked: boolean; restoredCirclesCount: number }>;
+  signInGoogle: () => Promise<{ user: UserAccount; hasBackup: boolean } | null>;
   signOutAccount: () => Promise<void>;
   unlockCloudVault: (passphrase: string) => Promise<{ restoredCirclesCount: number; initialized: boolean }>;
   refreshSpaces: () => Promise<void>;
@@ -395,6 +396,20 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [refreshCloudState]
   );
 
+  const signInGoogle = useCallback(async () => {
+    const user = await AuthService.signInWithGoogle();
+    if (!user) return null;
+
+    await StorageService.clearCloudData();
+    setCurrentUser(user);
+    setActiveSpaceId('personal');
+    const backupExists = await UserVaultSyncService.hasRemoteBackup(user.uid);
+    const localKey = await CircleCrypto.getCircleKey(CLOUD_PERSONAL_SPACE_ID);
+    setHasCloudBackup(backupExists);
+    setIsCloudUnlocked(Boolean(localKey));
+    return { user, hasBackup: backupExists };
+  }, []);
+
   const signOutAccount = useCallback(async (): Promise<void> => {
     await AuthService.signOut();
     await StorageService.clearCloudData();
@@ -450,6 +465,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         deleteCircle,
         signInEmail,
         signUpEmail,
+        signInGoogle,
         signOutAccount,
         unlockCloudVault,
         refreshSpaces,

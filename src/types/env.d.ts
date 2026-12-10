@@ -5,4 +5,5 @@ declare module '@env' {
   export const FIREBASE_STORAGE_BUCKET: string | undefined;
   export const FIREBASE_MESSAGING_SENDER_ID: string | undefined;
   export const FIREBASE_APP_ID: string | undefined;
+  export const GOOGLE_WEB_CLIENT_ID: string | undefined;
 }
