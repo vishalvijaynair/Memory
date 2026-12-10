@@ -10,6 +10,7 @@
 import { StorageService } from './storage';
 import { ReminderItem, ReminderCategory } from '../types';
 import { getCategory, formatDateLabel, toTimestamp } from '../utils/dateTime';
+import emojis from '../constants/emojis';
 
 const SORT_ORDER: Record<ReminderCategory, number> = { overdue: 0, today: 1, upcoming: 2 };
 
@@ -43,7 +44,7 @@ export const RemindersService = {
         sourceId: event.id,
         type: 'event',
         title: event.title,
-        subtitle: formatDateLabel(event.date, event.time) || (event.location ? `📍 ${event.location}` : 'Scheduled Event'),
+        subtitle: formatDateLabel(event.date, event.time) || (event.location ? `${emojis.PIN_LOCATION} ${event.location}` : 'Scheduled Event'),
         dateStr: event.date,
         timeStr: event.time,
         category: getCategory(event.date, event.time),

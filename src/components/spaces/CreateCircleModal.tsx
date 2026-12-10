@@ -15,22 +15,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSpaces } from '../../context/SpacesContext';
 import { CloseIcon } from '../icons/CloseIcon';
 import colors from '../../constants/colors';
+import emojis from '../../constants/emojis';
 
 interface CreateCircleModalProps {
   visible: boolean;
   onClose: () => void;
 }
 
-const EMOJI_OPTIONS = ['👨‍👩‍👧', '👥', '✈️', '🏡', '🤝', '❤️', '💡', '🎯', '🍳', '🏖️', '🎒', '💼'];
+const EMOJI_OPTIONS = emojis.CIRCLE_OPTIONS;
 
 const COLOR_OPTIONS = [
-  '#60A5FA', // Blue
-  '#F59E0B', // Amber
-  '#4ADE80', // Green
-  '#F472B6', // Pink
-  '#A78BFA', // Purple
-  '#38BDF8', // Cyan
-  '#FB923C', // Orange
+  colors.SPACE_CLOUD_BLUE,
+  colors.NOTES_GLOW,
+  colors.SPACE_PERSONAL_GREEN,
+  colors.CIRCLE_PINK,
+  colors.EVENTS_HIGHLIGHT,
+  colors.FAB_GRAD_TOP,
+  colors.CIRCLE_ORANGE,
 ];
 
 export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, onClose }) => {
@@ -42,8 +43,8 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
   const [description, setDescription] = useState('');
   const [createPassword, setCreatePassword] = useState('');
   const [showCreatePass, setShowCreatePass] = useState(false);
-  const [selectedEmoji, setSelectedEmoji] = useState('👨‍👩‍👧');
-  const [selectedColor, setSelectedColor] = useState(COLOR_OPTIONS[0]);
+  const [selectedEmoji, setSelectedEmoji] = useState<string>(emojis.FAMILY);
+  const [selectedColor, setSelectedColor] = useState<string>(COLOR_OPTIONS[0]);
 
   const [inviteCode, setInviteCode] = useState('');
   const [joinPassword, setJoinPassword] = useState('');
@@ -55,7 +56,7 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
     setDescription('');
     setCreatePassword('');
     setShowCreatePass(false);
-    setSelectedEmoji('👨‍👩‍👧');
+    setSelectedEmoji(emojis.FAMILY);
     setSelectedColor(COLOR_OPTIONS[0]);
     setInviteCode('');
     setJoinPassword('');
@@ -95,7 +96,7 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
         password: createPassword,
       });
       Alert.alert(
-        'Encrypted Circle Created 🔐',
+        `Encrypted Circle Created ${emojis.ENCRYPTED}`,
         `Invite Code: ${created.inviteCode}\n\nShare BOTH this Invite Code and your Circle Password privately with friends or family to let them join.`
       );
       handleClose();
@@ -122,7 +123,7 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
     setLoading(true);
     try {
       const circle = await joinCircleWithCode(inviteCode.trim(), joinPassword);
-      Alert.alert('Joined Circle 🔓', `You unlocked and joined "${circle.name}"!`);
+      Alert.alert(`Joined Circle ${emojis.UNLOCK}`, `You unlocked and joined "${circle.name}"!`);
       handleClose();
     } catch (error: any) {
       Alert.alert('Could Not Join', error?.message || 'Failed to join circle.');
@@ -233,7 +234,7 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
                   </TouchableOpacity>
                 </View>
                 <Text style={styles.hintText}>
-                  🔐 Data is encrypted on your device with this password before syncing. Even the database owner cannot read it in plain text.
+                  {`${emojis.ENCRYPTED} Data is encrypted on your device with this password before syncing. Even the database owner cannot read it in plain text.`}
                 </Text>
 
                 {/* Description */}
@@ -299,7 +300,7 @@ export const CreateCircleModal: React.FC<CreateCircleModalProps> = ({ visible, o
             ) : (
               <View style={styles.formContainer}>
                 <View style={styles.joinHero}>
-                  <Text style={styles.joinHeroIcon}>🔐</Text>
+                  <Text style={styles.joinHeroIcon}>{emojis.ENCRYPTED}</Text>
                   <Text style={styles.joinHeroTitle}>Join a Shared Circle</Text>
                   <Text style={styles.joinHeroDesc}>
                     Enter both the Invite Code and Circle Password shared by the creator to unlock and decrypt shared memories.
@@ -403,7 +404,7 @@ const styles = StyleSheet.create({
   tabBtnActive: {
     backgroundColor: 'rgba(96, 165, 250, 0.2)',
     borderWidth: 1,
-    borderColor: '#60A5FA',
+    borderColor: colors.SPACE_CLOUD_BLUE,
   },
   tabBtnText: {
     color: colors.TEXT_MUTED,
@@ -411,7 +412,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   tabBtnTextActive: {
-    color: '#60A5FA',
+    color: colors.SPACE_CLOUD_BLUE,
     fontWeight: '700',
   },
   scroll: {
@@ -443,7 +444,7 @@ const styles = StyleSheet.create({
   },
   previewLabel: {
     fontSize: 12,
-    color: '#4ADE80',
+    color: colors.SPACE_PERSONAL_GREEN,
     fontWeight: '600',
   },
   label: {
@@ -531,7 +532,7 @@ const styles = StyleSheet.create({
     borderColor: colors.WHITE,
   },
   primaryBtn: {
-    backgroundColor: '#60A5FA',
+    backgroundColor: colors.SPACE_CLOUD_BLUE,
     borderRadius: 14,
     paddingVertical: 14,
     alignItems: 'center',

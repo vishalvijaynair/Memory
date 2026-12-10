@@ -22,6 +22,7 @@ import { StorageService } from '../services/storage';
 import { formatAuthorAttribution } from '../utils/authorLabel';
 import { TaskItem } from '../types';
 import colors from '../constants/colors';
+import emojis from '../constants/emojis';
 import { commonStyles, METRICS } from '../constants/styles';
 
 interface TasksScreenProps {
@@ -237,14 +238,14 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                 <View style={styles.taskFooterRow}>
                   {(item.dueDate || item.dueTime) ? (
                     <Text style={styles.dueDateText}>
-                      ⏰ {item.dueDate || ""}{item.dueDate && item.dueTime ? " • " : ""}{item.dueTime || ""}
+                      {emojis.CLOCK} {item.dueDate || ""}{item.dueDate && item.dueTime ? " • " : ""}{item.dueTime || ""}
                     </Text>
                   ) : null}
                   {(() => {
                     const label = formatAuthorAttribution(item.createdBy, item.updatedBy, currentUser?.uid);
                     return label ? (
                       <View style={styles.authorBadge}>
-                        <Text style={styles.authorBadgeText}>👤 {label}</Text>
+                        <Text style={styles.authorBadgeText}>{emojis.USER} {label}</Text>
                       </View>
                     ) : null;
                   })()}

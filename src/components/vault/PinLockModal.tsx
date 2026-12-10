@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StorageService } from '../../services/storage';
 import { useSpaces } from '../../context/SpacesContext';
 import colors from '../../constants/colors';
+import emojis from '../../constants/emojis';
 
 interface PinLockModalProps {
   visible: boolean;
@@ -101,7 +102,7 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
         if (enteredPin === tempFirstPin) {
           await setPin(enteredPin);
           onSuccess();
-          Alert.alert('Passcode Set 🔒', 'Your Local Note vault is now PIN protected.');
+          Alert.alert(`Passcode Set ${emojis.LOCK}`, 'Your Local Note vault is now PIN protected.');
         } else {
           triggerShake('Passcodes do not match. Try again.');
           setSetupStep(1);
@@ -125,7 +126,7 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
         if (enteredPin === tempFirstPin) {
           await setPin(enteredPin);
           onSuccess();
-          Alert.alert('Passcode Changed 🔒', 'Your Local Note vault PIN has been updated.');
+          Alert.alert(`Passcode Changed ${emojis.LOCK}`, 'Your Local Note vault PIN has been updated.');
         } else {
           triggerShake('New passcodes do not match. Try again.');
           setChangeStep(2);
@@ -203,7 +204,7 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
         {/* Lock Hero & Title */}
         <View style={styles.headerArea}>
           <View style={styles.lockBadge}>
-            <Text style={styles.lockEmoji}>🔒</Text>
+            <Text style={styles.lockEmoji}>{emojis.LOCK}</Text>
           </View>
           <Text style={styles.title}>{getHeaderTitle()}</Text>
           <Text
@@ -305,7 +306,7 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
               activeOpacity={0.6}
               onPress={handleDeletePress}
             >
-              <Text style={styles.deleteText}>⌫</Text>
+              <Text style={styles.deleteText}>{emojis.BACKSPACE}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -368,7 +369,7 @@ const styles = StyleSheet.create({
     minHeight: 20,
   },
   errorSubtitle: {
-    color: '#EF4444',
+    color: colors.VAULT_DANGER_RED,
     fontWeight: '600',
   },
   dotsContainer: {
@@ -386,16 +387,16 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   dotFilled: {
-    borderColor: '#4ADE80',
-    backgroundColor: '#4ADE80',
-    shadowColor: '#4ADE80',
+    borderColor: colors.SPACE_PERSONAL_GREEN,
+    backgroundColor: colors.SPACE_PERSONAL_GREEN,
+    shadowColor: colors.SPACE_PERSONAL_GREEN,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.8,
     shadowRadius: 6,
     elevation: 4,
   },
   dotError: {
-    borderColor: '#EF4444',
+    borderColor: colors.VAULT_DANGER_RED,
     backgroundColor: 'rgba(239, 68, 68, 0.4)',
   },
   keypad: {

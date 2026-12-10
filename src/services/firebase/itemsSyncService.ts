@@ -12,6 +12,7 @@ import { db, isFirebaseConfigured } from './firebaseConfig';
 import { AuthorInfo } from '../../types';
 import { UserAccount } from './authService';
 import { CircleCrypto } from '../crypto/circleCrypto';
+import emojis from '../../constants/emojis';
 
 export type ItemType = 'notes' | 'tasks' | 'events' | 'goals';
 
@@ -98,7 +99,7 @@ export const ItemsSyncService = {
                   return {
                     id: d.id,
                     spaceId,
-                    title: '🔒 Encrypted Memory (Sign In Required)',
+                    title: `${emojis.LOCK} Encrypted Memory (Sign In Required)`,
                     completed: false,
                     date: '',
                     content: '',

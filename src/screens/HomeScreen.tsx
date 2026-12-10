@@ -17,6 +17,7 @@ import { EventIcon } from '../components/icons/EventIcon';
 import { GoalIcon } from '../components/icons/GoalIcon';
 import { StorageService } from '../services/storage';
 import colors from '../constants/colors';
+import emojis from '../constants/emojis';
 import { commonStyles, METRICS } from '../constants/styles';
 import { SCREENS, ScreenType } from '../constants/screens';
 
@@ -144,7 +145,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
         : 'Cloud Notes • Locked'
       : `${activeSpace.name} • Shared`;
 
-  const spacePillAccent = activeSpace.color || '#4ADE80';
+  const spacePillAccent = activeSpace.color || colors.SPACE_PERSONAL_GREEN;
 
   return (
     <View
@@ -186,7 +187,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
           <Text style={[styles.centerPillText, { color: colors.WHITE }]} numberOfLines={1}>
             {spacePillLabel}
           </Text>
-          <Text style={[styles.centerPillArrow, { color: spacePillAccent }]}>▾</Text>
+          <Text style={[styles.centerPillArrow, { color: spacePillAccent }]}>{emojis.DROPDOWN_ARROW}</Text>
         </TouchableOpacity>
       </View>
 
@@ -202,7 +203,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
           }
         >
           <View style={styles.lockedVaultIconCircle}>
-            <Text style={styles.lockedVaultEmoji}>{isPersonalLocked ? '🔒' : '☁️'}</Text>
+            <Text style={styles.lockedVaultEmoji}>{isPersonalLocked ? emojis.LOCK : emojis.CLOUD}</Text>
           </View>
           <View style={styles.lockedVaultTextCol}>
             <Text style={styles.lockedVaultTitle}>
@@ -413,7 +414,7 @@ const styles = StyleSheet.create({
   lockedVaultTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#EF4444',
+    color: colors.VAULT_DANGER_RED,
   },
   lockedVaultDesc: {
     fontSize: 12,
@@ -421,7 +422,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   unlockPill: {
-    backgroundColor: '#EF4444',
+    backgroundColor: colors.VAULT_DANGER_RED,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,

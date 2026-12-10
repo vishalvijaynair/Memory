@@ -1,5 +1,6 @@
 import React from 'react';
 import Svg, { Path } from 'react-native-svg';
+import colors from '../../constants/colors';
 
 interface SettingsIconProps {
   size?: number;
@@ -8,7 +9,7 @@ interface SettingsIconProps {
 
 export const SettingsIcon: React.FC<SettingsIconProps> = ({
   size = 22,
-  color = '#FFFFFF',
+  color = colors.WHITE,
 }) => {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">

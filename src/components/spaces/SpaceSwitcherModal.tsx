@@ -18,6 +18,7 @@ import { CreateCircleModal } from './CreateCircleModal';
 import { CloseIcon } from '../icons/CloseIcon';
 import { GoogleIcon } from '../icons/GoogleIcon';
 import colors from '../../constants/colors';
+import emojis from '../../constants/emojis';
 
 interface SpaceSwitcherModalProps {
   visible: boolean;
@@ -135,21 +136,21 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
       if (authMode === 'signup') {
         await signUpEmail(email.trim(), password, displayName.trim() || undefined);
         Alert.alert(
-          'Account Saved ✅',
+          `Account Saved ${emojis.CHECK_GREEN}`,
           'Your Cloud Notes and Shared Circles are now encrypted and backed up to your account.'
         );
       } else {
         const res = await signInEmail(email.trim(), password);
         if (res.cloudUnlocked) {
           Alert.alert(
-            'Welcome Back ✅',
+            `Welcome Back ${emojis.CHECK_GREEN}`,
             res.restoredCirclesCount > 0
               ? `Cloud Notes unlocked and ${res.restoredCirclesCount} shared circle(s) restored.`
               : 'Your Cloud Notes and account data are ready.'
           );
         } else {
           Alert.alert(
-            'Signed In ✅',
+            `Signed In ${emojis.CHECK_GREEN}`,
             'Enter your previous sync password below Cloud Notes to unlock your encrypted backup.'
           );
         }
@@ -173,12 +174,12 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
       setShowAuthForm(false);
       if (res.hasBackup) {
         Alert.alert(
-          'Signed In with Google ✅',
+          `Signed In with Google ${emojis.CHECK_GREEN}`,
           'Enter your Cloud Sync Password below Cloud Notes to unlock your encrypted backup & shared circle keys.'
         );
       } else {
         Alert.alert(
-          'Signed In with Google ✅',
+          `Signed In with Google ${emojis.CHECK_GREEN}`,
           'You can now create or join Shared Circles. Set a Cloud Sync Password below Cloud Notes to back up Cloud Notes & circle keys.'
         );
       }
@@ -199,7 +200,9 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
       const res = await unlockCloudVault(passphrase);
       setPassphrase('');
       Alert.alert(
-        res.initialized ? 'Cloud Backup Enabled 🔐' : 'Cloud Notes Restored 🔓',
+        res.initialized
+          ? `Cloud Backup Enabled ${emojis.ENCRYPTED}`
+          : `Cloud Notes Restored ${emojis.UNLOCK}`,
         res.initialized
           ? 'Your Cloud Notes and Shared Circle keys are now backed up.'
           : `Cloud Notes unlocked and ${res.restoredCirclesCount} shared circle(s) restored.`
@@ -324,12 +327,12 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
                 <View style={styles.accountTextCol}>
                   <Text style={styles.accountTitle}>
                     {!firebaseStatus.configured
-                      ? '⚪ Cloud Not Configured'
+                      ? `${emojis.STATUS_OFFLINE} Cloud Not Configured`
                       : firebaseStatus.error
-                      ? '🔴 Sync Connection Error'
+                      ? `${emojis.STATUS_ERROR} Sync Connection Error`
                       : firebaseStatus.isAnonymous
-                      ? '☁️ Cloud Backup & Login'
-                      : `✅ ${firebaseStatus.displayName ? `${firebaseStatus.displayName} • ` : ''}${firebaseStatus.email}`}
+                      ? `${emojis.CLOUD} Cloud Backup & Login`
+                      : `${emojis.CHECK_GREEN} ${firebaseStatus.displayName ? `${firebaseStatus.displayName} • ` : ''}${firebaseStatus.email}`}
                   </Text>
                   <Text style={styles.accountSub}>
                     {firebaseStatus.error
@@ -467,11 +470,11 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
                     </View>
                     <Text style={styles.spaceDesc}>
                       {isCloudUnlocked
-                        ? '🔐 Synced & backed up to your account'
+                        ? `${emojis.ENCRYPTED} Synced & backed up to your account`
                         : firebaseStatus.isAnonymous
                         ? 'Sign in above to save personal notes across devices & reinstalls'
                         : hasCloudBackup
-                        ? '🔑 Enter your Cloud Sync Password below to unlock & restore backup'
+                        ? `${emojis.KEY} Enter your Cloud Sync Password below to unlock & restore backup`
                         : 'Set a Cloud Sync Password below to encrypt & back up Cloud Notes + circle keys'}
                     </Text>
                   </View>
@@ -513,7 +516,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
 
             {firebaseStatus.isAnonymous ? (
               <View style={styles.emptyCirclesCard}>
-                <Text style={styles.emptyCirclesEmoji}>🔒</Text>
+                <Text style={styles.emptyCirclesEmoji}>{emojis.LOCK}</Text>
                 <Text style={styles.emptyCirclesTitle}>Sign in to use Shared Circles</Text>
                 <Text style={styles.emptyCirclesDesc}>
                   Create an account or log in with your name so everyone in the group knows who created and updated each item.
@@ -527,7 +530,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
               </View>
             ) : sharedCircles.length === 0 ? (
               <View style={styles.emptyCirclesCard}>
-                <Text style={styles.emptyCirclesEmoji}>👨‍👩‍👧</Text>
+                <Text style={styles.emptyCirclesEmoji}>{emojis.FAMILY}</Text>
                 <Text style={styles.emptyCirclesTitle}>No shared circles yet</Text>
                 <Text style={styles.emptyCirclesDesc}>
                   Create an encrypted circle for family or friends, or join with an invite code + password.
@@ -583,7 +586,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
                           onPress={() => handleShareInviteCode(circle.name, circle.inviteCode!)}
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         >
-                          <Text style={styles.shareEmoji}>🔗</Text>
+                          <Text style={styles.shareEmoji}>{emojis.LINK}</Text>
                         </TouchableOpacity>
                       )}
                       <TouchableOpacity
@@ -591,7 +594,7 @@ export const SpaceSwitcherModal: React.FC<SpaceSwitcherModalProps> = ({ visible,
                         onPress={() => handleDeleteCircleConfirm(circle.id, circle.name)}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       >
-                        <Text style={styles.deleteEmoji}>✕</Text>
+                        <Text style={styles.deleteEmoji}>{emojis.CLOSE_X}</Text>
                       </TouchableOpacity>
                     </View>
                   </TouchableOpacity>
@@ -674,7 +677,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   privateCardActive: {
-    borderColor: '#4ADE80',
+    borderColor: colors.SPACE_PERSONAL_GREEN,
     backgroundColor: 'rgba(74, 222, 128, 0.07)',
   },
   spaceCard: {
@@ -687,7 +690,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   cloudCardActive: {
-    borderColor: '#60A5FA',
+    borderColor: colors.SPACE_CLOUD_BLUE,
     backgroundColor: 'rgba(96, 165, 250, 0.08)',
   },
   spaceCardRow: {
@@ -712,11 +715,11 @@ const styles = StyleSheet.create({
   },
   privateIconCircle: {
     backgroundColor: 'rgba(74, 222, 128, 0.16)',
-    borderColor: '#4ADE80',
+    borderColor: colors.SPACE_PERSONAL_GREEN,
   },
   cloudIconCircle: {
     backgroundColor: 'rgba(96, 165, 250, 0.16)',
-    borderColor: '#60A5FA',
+    borderColor: colors.SPACE_CLOUD_BLUE,
   },
   spaceEmoji: {
     fontSize: 20,
@@ -740,10 +743,10 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#4ADE80',
+    borderColor: colors.SPACE_PERSONAL_GREEN,
   },
   activePillText: {
-    color: '#4ADE80',
+    color: colors.SPACE_PERSONAL_GREEN,
     fontSize: 9,
     fontWeight: '800',
   },
@@ -753,10 +756,10 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#60A5FA',
+    borderColor: colors.SPACE_CLOUD_BLUE,
   },
   cloudActivePillText: {
-    color: '#60A5FA',
+    color: colors.SPACE_CLOUD_BLUE,
     fontSize: 9,
     fontWeight: '800',
   },
@@ -768,7 +771,7 @@ const styles = StyleSheet.create({
   inviteCodeText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#60A5FA',
+    color: colors.SPACE_CLOUD_BLUE,
     marginTop: 4,
   },
   vaultSecurityBtns: {
@@ -790,30 +793,30 @@ const styles = StyleSheet.create({
   lockBtn: {
     backgroundColor: 'rgba(239, 68, 68, 0.2)',
     borderWidth: 1,
-    borderColor: '#EF4444',
+    borderColor: colors.VAULT_DANGER_RED,
   },
   lockBtnText: {
-    color: '#EF4444',
+    color: colors.VAULT_DANGER_RED,
     fontSize: 12,
     fontWeight: '700',
   },
   setupPinBtn: {
     backgroundColor: 'rgba(74, 222, 128, 0.2)',
     borderWidth: 1,
-    borderColor: '#4ADE80',
+    borderColor: colors.SPACE_PERSONAL_GREEN,
   },
   setupPinBtnText: {
-    color: '#4ADE80',
+    color: colors.SPACE_PERSONAL_GREEN,
     fontSize: 12,
     fontWeight: '700',
   },
   blueBtn: {
     backgroundColor: 'rgba(96, 165, 250, 0.2)',
     borderWidth: 1,
-    borderColor: '#60A5FA',
+    borderColor: colors.SPACE_CLOUD_BLUE,
   },
   blueBtnText: {
-    color: '#60A5FA',
+    color: colors.SPACE_CLOUD_BLUE,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -854,21 +857,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.WHITE,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.GOOGLE_BTN_BORDER,
     borderRadius: 22,
     height: 44,
     paddingHorizontal: 16,
     gap: 10,
-    shadowColor: '#000',
+    shadowColor: colors.BLACK,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.12,
     shadowRadius: 2,
     elevation: 2,
   },
   googleBtnText: {
-    color: '#1F1F1F',
+    color: colors.GOOGLE_BTN_TEXT,
     fontSize: 14,
     fontWeight: '600',
     letterSpacing: 0.15,
@@ -903,7 +906,7 @@ const styles = StyleSheet.create({
   authModeTabActive: {
     backgroundColor: 'rgba(96, 165, 250, 0.25)',
     borderWidth: 1,
-    borderColor: '#60A5FA',
+    borderColor: colors.SPACE_CLOUD_BLUE,
   },
   authModeText: {
     color: colors.WHITE,
@@ -922,7 +925,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   primaryActionBtn: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: colors.CLOUD_ACTION_BLUE,
     borderRadius: 10,
     paddingVertical: 11,
     alignItems: 'center',
@@ -939,7 +942,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   unlockBtn: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: colors.CLOUD_ACTION_BLUE,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 10,
@@ -961,7 +964,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   addCircleHeaderBtnText: {
-    color: '#60A5FA',
+    color: colors.SPACE_CLOUD_BLUE,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -1008,7 +1011,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   createFirstBtn: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: colors.CLOUD_ACTION_BLUE,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 10,
@@ -1024,7 +1027,7 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
   bottomAddBtnText: {
-    color: '#60A5FA',
+    color: colors.SPACE_CLOUD_BLUE,
     fontSize: 14,
     fontWeight: '600',
   },

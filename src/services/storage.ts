@@ -13,6 +13,8 @@ import { ItemsSyncService, ItemType } from './firebase/itemsSyncService';
 import { AuthService } from './firebase/authService';
 import { isFirebaseConfigured } from './firebase/firebaseConfig';
 import { CircleCrypto } from './crypto/circleCrypto';
+import colors from '../constants/colors';
+import emojis from '../constants/emojis';
 
 const STORAGE_KEYS = {
   NOTES: '@memory_notes',
@@ -37,8 +39,8 @@ export const DEFAULT_PERSONAL_SPACE: Space = {
   id: 'personal',
   name: 'Local Note',
   type: 'personal',
-  icon: '🔒',
-  color: '#4ADE80',
+  icon: emojis.LOCK,
+  color: colors.SPACE_PERSONAL_GREEN,
   description: '100% offline • Stored only on this device',
   createdAt: 1700000000000,
 };
@@ -47,8 +49,8 @@ export const DEFAULT_CLOUD_SPACE: Space = {
   id: 'cloud_personal',
   name: 'Cloud Notes',
   type: 'cloud_personal',
-  icon: '☁️',
-  color: '#60A5FA',
+  icon: emojis.CLOUD,
+  color: colors.SPACE_CLOUD_BLUE,
   description: 'Private memories backed up to your account',
   isEncrypted: true,
   createdAt: 1700000000001,

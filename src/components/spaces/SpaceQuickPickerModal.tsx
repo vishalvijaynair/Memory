@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSpaces } from '../../context/SpacesContext';
 import colors from '../../constants/colors';
+import emojis from '../../constants/emojis';
 
 interface SpaceQuickPickerModalProps {
   visible: boolean;
@@ -49,7 +50,7 @@ export const SpaceQuickPickerModal: React.FC<SpaceQuickPickerModalProps> = ({
               <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
                 {spaces.map((space) => {
                   const isActive = space.id === activeSpaceId;
-                  const accent = space.color || '#60A5FA';
+                  const accent = space.color || colors.SPACE_CLOUD_BLUE;
                   const tagText =
                     space.type === 'personal'
                       ? 'Offline'
@@ -83,7 +84,7 @@ export const SpaceQuickPickerModal: React.FC<SpaceQuickPickerModalProps> = ({
                           {tagText}
                         </Text>
                       </View>
-                      {isActive && <Text style={[styles.check, { color: accent }]}>✓</Text>}
+                      {isActive && <Text style={[styles.check, { color: accent }]}>{emojis.CHECK_MARK}</Text>}
                     </TouchableOpacity>
                   );
                 })}
@@ -204,7 +205,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   footerBtnText: {
-    color: '#60A5FA',
+    color: colors.SPACE_CLOUD_BLUE,
     fontSize: 13,
     fontWeight: '700',
   },

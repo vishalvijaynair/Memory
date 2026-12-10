@@ -21,6 +21,7 @@ import { StorageService } from '../services/storage';
 import { formatAuthorAttribution } from '../utils/authorLabel';
 import { GoalItem } from '../types';
 import colors from '../constants/colors';
+import emojis from '../constants/emojis';
 import { commonStyles, METRICS } from '../constants/styles';
 
 interface GoalsScreenProps {
@@ -231,14 +232,14 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                     </Text>
                   ) : null}
                   {item.targetDate ? (
-                    <Text style={styles.targetDateText}>🎯 Target: {item.targetDate}</Text>
+                    <Text style={styles.targetDateText}>{emojis.TARGET} Target: {item.targetDate}</Text>
                   ) : null}
                   {(() => {
                     const label = formatAuthorAttribution(item.createdBy, item.updatedBy, currentUser?.uid);
                     return label ? (
                       <View style={styles.authorBadge}>
                         <Text style={styles.authorBadgeText}>
-                          👥 Shared Goal • {label}
+                          {emojis.GROUP} Shared Goal • {label}
                         </Text>
                       </View>
                     ) : null;

@@ -9,6 +9,7 @@ import {
   TouchableWithoutFeedback,
 } from 'react-native';
 import colors from '../../constants/colors';
+import emojis from '../../constants/emojis';
 import { METRICS } from '../../constants/styles';
 import { CloseIcon } from '../icons/CloseIcon';
 
@@ -291,7 +292,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                         viewMode === 'monthDropdown' && { color: accentColor },
                       ]}
                     >
-                      {MONTHS[currentMonth]} ▾
+                      {MONTHS[currentMonth]} {emojis.DROPDOWN_ARROW}
                     </Text>
                   </TouchableOpacity>
 
@@ -315,7 +316,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
                         viewMode === 'yearDropdown' && { color: accentColor },
                       ]}
                     >
-                      {currentYear} ▾
+                      {currentYear} {emojis.DROPDOWN_ARROW}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -605,7 +606,7 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
                   onPress={() => handlePreset(9, '00', 'AM')}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.timePresetText}>🌅 9:00 AM</Text>
+                  <Text style={styles.timePresetText}>{`${emojis.SUNRISE} 9:00 AM`}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -618,7 +619,7 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
                   onPress={() => handlePreset(1, '00', 'PM')}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.timePresetText}>☀️ 1:00 PM</Text>
+                  <Text style={styles.timePresetText}>{`${emojis.SUN} 1:00 PM`}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -631,7 +632,7 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
                   onPress={() => handlePreset(6, '00', 'PM')}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.timePresetText}>🌆 6:00 PM</Text>
+                  <Text style={styles.timePresetText}>{`${emojis.SUNSET} 6:00 PM`}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -644,7 +645,7 @@ export const TimePickerModal: React.FC<TimePickerModalProps> = ({
                   onPress={() => handlePreset(9, '00', 'PM')}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.timePresetText}>🌙 9:00 PM</Text>
+                  <Text style={styles.timePresetText}>{`${emojis.MOON} 9:00 PM`}</Text>
                 </TouchableOpacity>
               </View>
 
@@ -847,7 +848,7 @@ export const DateTimeSelector: React.FC<DateTimeSelectorProps> = ({
             style={[styles.triggerText, date ? { color: colors.WHITE, fontWeight: '600' } : null]}
             numberOfLines={1}
           >
-            {date ? `📅 ${date}` : '📅 Select Date'}
+            {date ? `${emojis.CALENDAR} ${date}` : `${emojis.CALENDAR} Select Date`}
           </Text>
           {date ? (
             <TouchableOpacity
@@ -876,7 +877,7 @@ export const DateTimeSelector: React.FC<DateTimeSelectorProps> = ({
               style={[styles.triggerText, time ? { color: colors.WHITE, fontWeight: '600' } : null]}
               numberOfLines={1}
             >
-              {time ? `⏰ ${time}` : '⏰ Select Time'}
+              {time ? `${emojis.CLOCK} ${time}` : `${emojis.CLOCK} Select Time`}
             </Text>
             {time ? (
               <TouchableOpacity

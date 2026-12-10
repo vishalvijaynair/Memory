@@ -17,6 +17,8 @@ import { db, isFirebaseConfigured } from './firebaseConfig';
 import { Space, SpaceMember } from '../../types';
 import { UserAccount } from './authService';
 import { CircleCrypto } from '../crypto/circleCrypto';
+import colors from '../../constants/colors';
+import emojis from '../../constants/emojis';
 
 interface EncryptedSpaceMeta {
   name: string;
@@ -60,7 +62,7 @@ export const SpacesSyncService = {
       id: spaceId,
       name: 'Encrypted Circle',
       type: 'shared' as const,
-      icon: '🔐',
+      icon: emojis.ENCRYPTED,
       color: spaceData.color,
       inviteCode,
       salt,
@@ -111,7 +113,7 @@ export const SpacesSyncService = {
         id: user.uid,
         name: user.displayName || 'Member',
         isOwner: false,
-        avatarColor: remote.color || '#60A5FA',
+        avatarColor: remote.color || colors.SPACE_CLOUD_BLUE,
       };
       const members = [...(remote.members || []), newMember];
       await updateDoc(docSnap.ref, {

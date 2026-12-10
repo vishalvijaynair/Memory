@@ -5,6 +5,8 @@
  * developer details, about descriptions, and privacy policy.
  */
 
+import emojis from '../constants/emojis';
+
 export interface PackageInfo {
   name: string;
   version: string;
@@ -48,17 +50,17 @@ export const APP_CONFIG: AppConfig = {
     ],
     spacesGuide: [
       {
-        icon: '🔒',
+        icon: emojis.LOCK,
         title: 'Local Note (Device Only)',
         desc: '100% offline in device storage with optional 4-digit PIN auto-lock. Never sent to any server.',
       },
       {
-        icon: '☁️',
+        icon: emojis.CLOUD,
         title: 'Cloud Notes (Account Backup)',
         desc: 'Synced across your devices when you sign in with your email and password — restored automatically if you reinstall.',
       },
       {
-        icon: '👥',
+        icon: emojis.GROUP,
         title: 'Shared Circles (Friends & Family)',
         desc: 'Real-time collaborative notes, tasks, events, and goals protected by an invite code, circle password, and AES-256 encryption.',
       },

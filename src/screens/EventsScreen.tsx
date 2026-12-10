@@ -22,6 +22,7 @@ import { formatAuthorAttribution } from '../utils/authorLabel';
 import { EventItem } from '../types';
 import { toTimestamp, toMidnightTs } from '../utils/dateTime';
 import colors from '../constants/colors';
+import emojis from '../constants/emojis';
 import { commonStyles, METRICS } from '../constants/styles';
 
 interface EventsScreenProps {
@@ -236,7 +237,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                 </Text>
                 {item.location ? (
                   <Text style={styles.locationText} numberOfLines={1}>
-                    📍 {item.location}
+                    {emojis.PIN_LOCATION} {item.location}
                   </Text>
                 ) : null}
                 {item.notes ? (
@@ -248,7 +249,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
                   const label = formatAuthorAttribution(item.createdBy, item.updatedBy, currentUser?.uid);
                   return label ? (
                     <View style={styles.authorBadge}>
-                      <Text style={styles.authorBadgeText}>👤 {label}</Text>
+                      <Text style={styles.authorBadgeText}>{emojis.USER} {label}</Text>
                     </View>
                   ) : null;
                 })()}

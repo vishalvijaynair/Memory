@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
     paddingTop: 24,
     paddingBottom: 20,
     alignItems: 'center',
-    shadowColor: '#000',
+    shadowColor: colors.BLACK,
     shadowOffset: { width: 0, height: 16 },
     shadowOpacity: 0.6,
     shadowRadius: 24,

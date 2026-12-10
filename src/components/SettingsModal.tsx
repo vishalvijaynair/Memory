@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CloseIcon } from './icons/CloseIcon';
 import { BellIcon } from './icons/BellIcon';
 import colors from '../constants/colors';
+import emojis from '../constants/emojis';
 import { METRICS } from '../constants/styles';
 import { APP_CONFIG } from '../config/appConfig';
 import { useSpaces } from '../context/SpacesContext';
@@ -336,14 +337,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <Text
                       style={[
                         styles.vaultStatusValue,
-                        { color: vaultSettings.isPinSet ? '#4ADE80' : colors.TEXT_MUTED },
+                        { color: vaultSettings.isPinSet ? colors.SPACE_PERSONAL_GREEN : colors.TEXT_MUTED },
                       ]}
                     >
                       {vaultSettings.isPinSet
                         ? isVaultUnlocked
-                          ? '🔓 PIN Active (Unlocked)'
-                          : '🔒 PIN Protected (Locked)'
-                        : '🔓 No Passcode Set'}
+                          ? `${emojis.UNLOCK} PIN Active (Unlocked)`
+                          : `${emojis.LOCK} PIN Protected (Locked)`
+                        : `${emojis.UNLOCK} No Passcode Set`}
                     </Text>
                   </View>
                   <View style={styles.vaultBtnRow}>
@@ -357,7 +358,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               onClose();
                             }}
                           >
-                            <Text style={[styles.vaultBtnText, { color: '#EF4444' }]}>Lock Now</Text>
+                            <Text style={[styles.vaultBtnText, { color: colors.VAULT_DANGER_RED }]}>Lock Now</Text>
                           </TouchableOpacity>
                         )}
                         <TouchableOpacity
@@ -375,12 +376,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             await removePin();
                           }}
                         >
-                          <Text style={[styles.vaultBtnText, { color: '#EF4444' }]}>Remove PIN</Text>
+                          <Text style={[styles.vaultBtnText, { color: colors.VAULT_DANGER_RED }]}>Remove PIN</Text>
                         </TouchableOpacity>
                       </>
                     ) : (
                       <TouchableOpacity
-                        style={[styles.vaultBtn, { backgroundColor: '#4ADE80' }]}
+                        style={[styles.vaultBtn, { backgroundColor: colors.SPACE_PERSONAL_GREEN }]}
                         onPress={() => {
                           onClose();
                           openPinSetup();
@@ -411,14 +412,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <Text
                       style={[
                         styles.vaultStatusValue,
-                        { color: isCloudUnlocked ? '#4ADE80' : '#60A5FA' },
+                        { color: isCloudUnlocked ? colors.SPACE_PERSONAL_GREEN : colors.SPACE_CLOUD_BLUE },
                       ]}
                     >
-                      {isCloudUnlocked ? '🔐 Synced with Account' : '🔑 Sign in via Cloud Hub'}
+                      {isCloudUnlocked ? `${emojis.ENCRYPTED} Synced with Account` : `${emojis.KEY} Sign in via Cloud Hub`}
                     </Text>
                   </View>
                   <Text style={[styles.paragraph, { marginTop: 6, marginBottom: 0 }]}>
-                    Sign in, restore your Cloud Notes & circles, or manage Shared Circle keys from the top-right 🔒 / ☁️ button on Home.
+                    {`Sign in, restore your Cloud Notes & circles, or manage Shared Circle keys from the top-right ${emojis.LOCK} / ${emojis.CLOUD} button on Home.`}
                   </Text>
                 </View>
 

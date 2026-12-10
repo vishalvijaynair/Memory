@@ -11,6 +11,7 @@ import { BellIcon } from './icons/BellIcon';
 import { SettingsIcon } from './icons/SettingsIcon';
 import { SearchIcon } from './icons/SearchIcon';
 import colors from '../constants/colors';
+import emojis from '../constants/emojis';
 import { typography } from '../constants/styles';
 import { Space } from '../types';
 
@@ -46,11 +47,11 @@ export const Header: React.FC<HeaderProps> = ({
   const isLocal = !activeSpace || activeSpace.type === 'personal';
   const modeRingColor = isLocal
     ? isPersonalLocked
-      ? '#EF4444'
-      : '#4ADE80'
-    : activeSpace?.color || '#60A5FA';
+      ? colors.VAULT_DANGER_RED
+      : colors.SPACE_PERSONAL_GREEN
+    : activeSpace?.color || colors.SPACE_CLOUD_BLUE;
 
-  const modeGlyph = isLocal ? '🔒' : activeSpace?.type === 'shared' ? '👥' : '☁️';
+  const modeGlyph = isLocal ? emojis.LOCK : activeSpace?.type === 'shared' ? emojis.GROUP : emojis.CLOUD;
 
   return (
     <View style={styles.container}>

@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { SearchIcon } from '../icons/SearchIcon';
 import colors from '../../constants/colors';
+import emojis from '../../constants/emojis';
 
 interface SearchBarProps {
   value: string;
@@ -59,7 +60,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           accessibilityLabel="Clear search"
         >
           <View style={styles.clearIconCircle}>
-            <Text style={styles.clearText}>✕</Text>
+            <Text style={styles.clearText}>{emojis.CLOSE_X}</Text>
           </View>
         </TouchableOpacity>
       )}
