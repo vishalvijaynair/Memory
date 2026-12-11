@@ -72,12 +72,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
   const isCloudVaultLocked = activeSpaceId === 'cloud_personal' && !isCloudUnlocked;
 
   const refreshAlertStatus = async () => {
-    const hasAlerts = await RemindersService.hasPendingAlerts();
+    const isLocked = isPersonalLocked || isCloudVaultLocked;
+    const hasAlerts = await RemindersService.hasPendingAlerts(activeSpaceId, isLocked);
     setHasUnreadAlerts(hasAlerts);
   };
 
   useEffect(() => {
     refreshAlertStatus();
+    const unsub = StorageService.subscribe(() => {
+      refreshAlertStatus();
+    });
+    return () => unsub();
+  }, [activeSpaceId, isPersonalLocked, isCloudVaultLocked]);
+
+  useEffect(() => {
     let isMounted = true;
     const checkNotificationPrompt = async () => {
       const hasPermission = await NotificationService.checkPermissions();

@@ -95,7 +95,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       dueTime: dueTime.trim() || undefined,
       hasReminder,
       repeat,
-      completed: initialData?.completed || false,
+      ...(initialData ? {} : { completed: false }),
       createdAt: initialData?.createdAt || Date.now(),
     });
     onClose();

@@ -1,15 +1,17 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Alert } from 'react-native';
 import {
   NoteItem,
   TaskItem,
   EventItem,
   GoalItem,
   AppSettings,
+  AuthorInfo,
   Space,
   VaultSettings,
 } from '../types';
 import { NotificationService } from './notifications';
-import { ItemsSyncService, ItemType } from './firebase/itemsSyncService';
+import { ItemsSyncService, ItemType, SyncSaveOptions } from './firebase/itemsSyncService';
 import { AuthService } from './firebase/authService';
 import { isFirebaseConfigured } from './firebase/firebaseConfig';
 import { CircleCrypto } from './crypto/circleCrypto';
@@ -84,7 +86,15 @@ function hashPin(pin: string, salt: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
 }
 
-type BaseItem = { id: string; spaceId?: string; createdAt?: number };
+type BaseItem = {
+  id: string;
+  spaceId?: string;
+  title?: string;
+  createdAt?: number;
+  updatedAt?: number;
+  createdBy?: AuthorInfo;
+  updatedBy?: AuthorInfo;
+};
 
 const itemCaches: Record<ItemType, any[] | null> = {
   notes: null,
@@ -103,11 +113,129 @@ let lastUnlockedTimestamp: number = 0;
 const normalizeItem = <T extends BaseItem>(item: T): T =>
   item.spaceId ? item : { ...item, spaceId: 'personal' };
 
-async function syncSharedItem<T extends BaseItem>(col: ItemType, item: T): Promise<void> {
+async function persistCollection<T extends BaseItem>(col: ItemType, items: T[]): Promise<void> {
+  itemCaches[col] = items;
+  await AsyncStorage.setItem(COLLECTION_KEYS[col], JSON.stringify(items));
+  StorageService.notifyListeners();
+}
+
+function syncItemNotification(col: ItemType, item: BaseItem): void {
+  if (col === 'tasks') NotificationService.scheduleTask(item as unknown as TaskItem);
+  else if (col === 'events') NotificationService.scheduleEvent(item as unknown as EventItem);
+}
+
+function cancelItemNotification(col: ItemType, id: string): void {
+  if (col === 'tasks') NotificationService.cancel(`task-${id}`);
+  else if (col === 'events') NotificationService.cancel(`event-${id}`);
+}
+
+async function replaceLocalItem<T extends BaseItem>(
+  col: ItemType,
+  matchId: string,
+  nextItem: T
+): Promise<void> {
+  const current = await loadCollection<T>(col);
+  const exists = current.some((x) => x.id === matchId);
+  const updated = exists
+    ? current.map((x) => (x.id === matchId ? nextItem : x))
+    : [nextItem, ...current];
+  await persistCollection(col, updated);
+  syncItemNotification(col, nextItem);
+}
+
+async function removeLocalItem(col: ItemType, id: string): Promise<void> {
+  const current = await loadCollection<BaseItem>(col);
+  const updated = current.filter((x) => x.id !== id);
+  await persistCollection(col, updated);
+  cancelItemNotification(col, id);
+}
+
+async function syncSharedItem<T extends BaseItem>(
+  col: ItemType,
+  item: T,
+  options?: SyncSaveOptions
+): Promise<void> {
   if (!item.spaceId || item.spaceId === 'personal') return;
   try {
     const user = await AuthService.ensureAuthenticated();
-    await ItemsSyncService.syncSaveItem(item.spaceId, col, item, user);
+    const res = await ItemsSyncService.syncSaveItem(item.spaceId, col, item, user, options);
+
+    if (res.status === 'saved') {
+      const current = await loadCollection<T>(col);
+      const updated = current.map((x) =>
+        x.id === item.id ? { ...x, updatedAt: res.updatedAt } : x
+      );
+      itemCaches[col] = updated;
+      await AsyncStorage.setItem(COLLECTION_KEYS[col], JSON.stringify(updated));
+      return;
+    }
+
+    if (res.status === 'deleted') {
+      if (options?.mergeOnlyFields) {
+        await removeLocalItem(col, item.id);
+        return;
+      }
+
+      Alert.alert(
+        'Item Deleted in Circle',
+        `Another member deleted "${item.title || 'this item'}" while you were editing it. Save your changes as a new item or discard?`,
+        [
+          {
+            text: 'Discard',
+            style: 'destructive',
+            onPress: () => {
+              removeLocalItem(col, item.id);
+            },
+          },
+          {
+            text: 'Save as New',
+            onPress: async () => {
+              const now = Date.now();
+              const cloned: T = {
+                ...item,
+                id: now.toString(),
+                createdAt: now,
+                updatedAt: now,
+                createdBy: { id: user.uid, name: user.displayName },
+                updatedBy: undefined,
+              };
+              cancelItemNotification(col, item.id);
+              await replaceLocalItem(col, item.id, cloned);
+              await ItemsSyncService.syncSaveItem(cloned.spaceId!, col, cloned, user);
+            },
+          },
+        ]
+      );
+      return;
+    }
+
+    if (res.status === 'conflict') {
+      Alert.alert(
+        `Updated by ${res.editorName}`,
+        `${res.editorName} edited "${item.title || 'this item'}" while you had it open. Which version do you want to keep?`,
+        [
+          {
+            text: 'Load Theirs',
+            onPress: () => {
+              replaceLocalItem(col, item.id, res.remoteItem);
+            },
+          },
+          {
+            text: 'Keep Mine',
+            onPress: async () => {
+              const forced: T = {
+                ...res.remoteItem,
+                ...item,
+                createdBy: res.remoteItem.createdBy || item.createdBy,
+                updatedAt: Date.now(),
+              };
+              await replaceLocalItem(col, item.id, forced);
+              await ItemsSyncService.syncSaveItem(forced.spaceId!, col, forced, user);
+            },
+          },
+        ]
+      );
+    }
   } catch (err) {
     console.warn(`[StorageService] Failed syncing ${col} to Firebase:`, err);
   }
@@ -149,16 +277,21 @@ async function loadCollection<T extends BaseItem>(col: ItemType): Promise<T[]> {
   }
 }
 
-async function upsertCollectionItem<T extends BaseItem>(col: ItemType, item: T): Promise<T[]> {
+async function upsertCollectionItem<T extends BaseItem>(
+  col: ItemType,
+  item: T,
+  options?: SyncSaveOptions
+): Promise<T[]> {
   try {
     const current = await loadCollection<T>(col);
     const idx = current.findIndex((x) => x.id === item.id);
+    const mergedItem = idx >= 0 ? { ...current[idx], ...item, updatedAt: Date.now() } : item;
     const updated =
-      idx >= 0 ? current.map((x, i) => (i === idx ? item : x)) : [item, ...current];
+      idx >= 0 ? current.map((x, i) => (i === idx ? mergedItem : x)) : [mergedItem, ...current];
     itemCaches[col] = updated;
     await AsyncStorage.setItem(COLLECTION_KEYS[col], JSON.stringify(updated));
     StorageService.notifyListeners();
-    syncSharedItem(col, item);
+    syncSharedItem(col, mergedItem, options);
     return updated;
   } catch (e) {
     console.error(`Failed to save ${col}`, e);
@@ -306,14 +439,21 @@ export const StorageService = {
 
   // NOTES
   getNotes: () => loadCollection<NoteItem>('notes'),
-  saveNote: (note: NoteItem) => upsertCollectionItem<NoteItem>('notes', note),
+  saveNote: (note: NoteItem, baseUpdatedAt?: number) =>
+    upsertCollectionItem<NoteItem>('notes', note, {
+      isEdit: baseUpdatedAt !== undefined,
+      baseUpdatedAt,
+    }),
   deleteNote: (id: string) => deleteCollectionItem<NoteItem>('notes', id),
 
   // TASKS
   getTasks: () => loadCollection<TaskItem>('tasks'),
-  async saveTask(task: TaskItem): Promise<TaskItem[]> {
+  async saveTask(task: TaskItem, baseUpdatedAt?: number): Promise<TaskItem[]> {
     NotificationService.scheduleTask(task);
-    return upsertCollectionItem<TaskItem>('tasks', task);
+    return upsertCollectionItem<TaskItem>('tasks', task, {
+      isEdit: baseUpdatedAt !== undefined,
+      baseUpdatedAt,
+    });
   },
   async toggleTask(id: string): Promise<TaskItem[]> {
     const current = await loadCollection<TaskItem>('tasks');
@@ -331,37 +471,54 @@ export const StorageService = {
     };
     if (toggled.completed) NotificationService.cancel(`task-${id}`);
     else NotificationService.scheduleTask(toggled);
-    return upsertCollectionItem<TaskItem>('tasks', toggled);
+    return upsertCollectionItem<TaskItem>('tasks', toggled, {
+      isEdit: true,
+      mergeOnlyFields: ['completed', 'updatedAt', 'updatedBy'],
+    });
   },
   deleteTask: (id: string) =>
     deleteCollectionItem<TaskItem>('tasks', id, () => NotificationService.cancel(`task-${id}`)),
 
   // EVENTS
   getEvents: () => loadCollection<EventItem>('events'),
-  async saveEvent(event: EventItem): Promise<EventItem[]> {
+  async saveEvent(event: EventItem, baseUpdatedAt?: number): Promise<EventItem[]> {
     NotificationService.scheduleEvent(event);
-    return upsertCollectionItem<EventItem>('events', event);
+    return upsertCollectionItem<EventItem>('events', event, {
+      isEdit: baseUpdatedAt !== undefined,
+      baseUpdatedAt,
+    });
   },
   deleteEvent: (id: string) =>
     deleteCollectionItem<EventItem>('events', id, () => NotificationService.cancel(`event-${id}`)),
 
   // GOALS
   getGoals: () => loadCollection<GoalItem>('goals'),
-  saveGoal: (goal: GoalItem) => upsertCollectionItem<GoalItem>('goals', goal),
+  saveGoal: (goal: GoalItem, baseUpdatedAt?: number) =>
+    upsertCollectionItem<GoalItem>('goals', goal, {
+      isEdit: baseUpdatedAt !== undefined,
+      baseUpdatedAt,
+    }),
   async updateGoalProgress(id: string, progress: number): Promise<GoalItem[]> {
     const current = await loadCollection<GoalItem>('goals');
     const target = current.find((g) => g.id === id);
     if (!target) return current;
     const user =
       target.spaceId && target.spaceId !== 'personal' ? await AuthService.getCurrentUser() : null;
-    return upsertCollectionItem<GoalItem>('goals', {
-      ...target,
-      progress: Math.min(100, Math.max(0, progress)),
-      updatedAt: Date.now(),
-      ...(user && !user.isAnonymous
-        ? { updatedBy: { id: user.uid, name: user.displayName } }
-        : {}),
-    });
+    return upsertCollectionItem<GoalItem>(
+      'goals',
+      {
+        ...target,
+        progress: Math.min(100, Math.max(0, progress)),
+        updatedAt: Date.now(),
+        ...(user && !user.isAnonymous
+          ? { updatedBy: { id: user.uid, name: user.displayName } }
+          : {}),
+      },
+      {
+        isEdit: true,
+        mergeOnlyFields: ['progress', 'updatedAt', 'updatedBy'],
+      }
+    );
   },
   deleteGoal: (id: string) => deleteCollectionItem<GoalItem>('goals', id),
 

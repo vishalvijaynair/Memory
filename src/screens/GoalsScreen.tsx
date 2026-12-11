@@ -66,14 +66,19 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
   };
 
   const handleSaveGoal = async (goalData: Partial<GoalItem>) => {
+    const baseUpdatedAt = editingGoal ? editingGoal.updatedAt ?? editingGoal.createdAt : undefined;
+    const latest = editingGoal
+      ? StorageService.getGoalsSync()?.find((g) => g.id === editingGoal.id)
+      : undefined;
     const toSave: GoalItem = {
       ...(goalData as GoalItem),
+      ...(latest ? { progress: latest.progress, contributors: latest.contributors } : {}),
       spaceId: goalData.spaceId || activeSpaceId,
       createdBy: buildItemAuthor(goalData.createdBy || editingGoal?.createdBy),
       updatedBy: editingGoal ? buildEditorAuthor() : undefined,
       updatedAt: editingGoal ? Date.now() : undefined,
     };
-    const updated = await StorageService.saveGoal(toSave);
+    const updated = await StorageService.saveGoal(toSave, baseUpdatedAt);
     setGoals(updated);
     setEditingGoal(null);
   };

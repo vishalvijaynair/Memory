@@ -64,14 +64,19 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   };
 
   const handleSaveTask = async (taskData: Partial<TaskItem>) => {
+    const baseUpdatedAt = editingTask ? editingTask.updatedAt ?? editingTask.createdAt : undefined;
+    const latest = editingTask
+      ? StorageService.getTasksSync()?.find((t) => t.id === editingTask.id)
+      : undefined;
     const toSave: TaskItem = {
       ...(taskData as TaskItem),
+      completed: latest?.completed ?? taskData.completed ?? false,
       spaceId: taskData.spaceId || activeSpaceId,
       createdBy: buildItemAuthor(taskData.createdBy || editingTask?.createdBy),
       updatedBy: editingTask ? buildEditorAuthor() : undefined,
       updatedAt: editingTask ? Date.now() : undefined,
     };
-    const updated = await StorageService.saveTask(toSave);
+    const updated = await StorageService.saveTask(toSave, baseUpdatedAt);
     setTasks(updated);
     setEditingTask(null);
   };

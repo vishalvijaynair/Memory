@@ -68,13 +68,14 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
   });
 
   const handleSaveNote = async (noteData: Partial<NoteItem>) => {
+    const baseUpdatedAt = editingNote ? editingNote.updatedAt ?? editingNote.createdAt : undefined;
     const toSave: NoteItem = {
       ...(noteData as NoteItem),
       spaceId: noteData.spaceId || activeSpaceId,
       createdBy: buildItemAuthor(noteData.createdBy || editingNote?.createdBy),
       updatedBy: editingNote ? buildEditorAuthor() : undefined,
     };
-    const updated = await StorageService.saveNote(toSave);
+    const updated = await StorageService.saveNote(toSave, baseUpdatedAt);
     setNotes(updated);
     setEditingNote(null);
   };

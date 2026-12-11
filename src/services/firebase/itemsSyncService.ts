@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   setDoc,
   deleteDoc,
   onSnapshot,
@@ -25,6 +26,76 @@ interface EncryptedDocEnvelope {
   encryptedPayload?: string;
   createdBy?: AuthorInfo;
   createdAt?: number;
+  updatedAt?: number;
+}
+
+export interface SyncSaveOptions {
+  isEdit?: boolean;
+  baseUpdatedAt?: number;
+  mergeOnlyFields?: string[];
+}
+
+export type SyncSaveResult<T> =
+  | { status: 'saved'; updatedAt: number }
+  | { status: 'deleted' }
+  | { status: 'conflict'; remoteItem: T; editorName: string };
+
+function decryptRemoteDoc(
+  docId: string,
+  spaceId: string,
+  raw: EncryptedDocEnvelope,
+  keyHex: string | null
+): Record<string, any> {
+  if (raw.isEncrypted && raw.encryptedPayload) {
+    const decrypted = keyHex
+      ? CircleCrypto.decryptObject<Record<string, any>>(raw.encryptedPayload, keyHex)
+      : null;
+
+    if (decrypted) {
+      const { authorName, editorName, editorId, ...rest } = decrypted;
+      const isCircle = spaceId === 'shared' || spaceId.startsWith('circle_');
+      return {
+        ...rest,
+        id: docId,
+        spaceId,
+        createdAt: raw.createdAt || Date.now(),
+        updatedAt: raw.updatedAt || rest.updatedAt || raw.createdAt || Date.now(),
+        createdBy: isCircle
+          ? {
+              id: raw.createdBy?.id || '',
+              name: authorName || raw.createdBy?.name || 'Member',
+            }
+          : raw.createdBy,
+        ...(editorName ? { updatedBy: { id: editorId || '', name: editorName } } : {}),
+      };
+    }
+
+    return {
+      id: docId,
+      spaceId,
+      title: `${emojis.LOCK} Encrypted Memory (Sign In Required)`,
+      completed: false,
+      date: '',
+      content: '',
+      createdAt: raw.createdAt || Date.now(),
+      updatedAt: raw.updatedAt || raw.createdAt || Date.now(),
+      createdBy: raw.createdBy,
+    };
+  }
+  return { ...raw, id: docId, spaceId };
+}
+
+function hasOnlyCompletionChanged(
+  local: Record<string, any>,
+  remote: Record<string, any>
+): boolean {
+  const keys = ['title', 'description', 'dueDate', 'dueTime', 'hasReminder', 'repeat'];
+  return (
+    typeof local.completed === 'boolean' &&
+    typeof remote.completed === 'boolean' &&
+    remote.completed !== local.completed &&
+    keys.every((k) => local[k] === remote[k])
+  );
 }
 
 function getCollectionRef(spaceId: string, colName: ItemType, uid?: string): CollectionReference | null {
@@ -69,46 +140,9 @@ export const ItemsSyncService = {
             colRef,
             async (snap) => {
               const keyHex = await CircleCrypto.getCircleKey(spaceId);
-              const items = snap.docs.map((d) => {
-                const raw = d.data() as EncryptedDocEnvelope;
-                if (raw.isEncrypted && raw.encryptedPayload) {
-                  const decrypted = keyHex
-                    ? CircleCrypto.decryptObject<Record<string, any>>(raw.encryptedPayload, keyHex)
-                    : null;
-
-                  if (decrypted) {
-                    const { authorName, editorName, editorId, ...rest } = decrypted;
-                    const isCircle = spaceId === 'shared' || spaceId.startsWith('circle_');
-                    return {
-                      ...rest,
-                      id: d.id,
-                      spaceId,
-                      createdAt: raw.createdAt || Date.now(),
-                      createdBy: isCircle
-                        ? {
-                            id: raw.createdBy?.id || '',
-                            name: authorName || raw.createdBy?.name || 'Member',
-                          }
-                        : raw.createdBy,
-                      ...(editorName
-                        ? { updatedBy: { id: editorId || '', name: editorName } }
-                        : {}),
-                    };
-                  }
-
-                  return {
-                    id: d.id,
-                    spaceId,
-                    title: `${emojis.LOCK} Encrypted Memory (Sign In Required)`,
-                    completed: false,
-                    date: '',
-                    content: '',
-                    createdAt: raw.createdAt || Date.now(),
-                    createdBy: raw.createdBy,
-                  };
-                }
-                return { ...raw, id: d.id, spaceId };
-              });
+              const items = snap.docs.map((d) =>
+                decryptRemoteDoc(d.id, spaceId, d.data() as EncryptedDocEnvelope, keyHex)
+              );
 
               onCollectionUpdate(colName, items);
             },
@@ -137,12 +171,15 @@ export const ItemsSyncService = {
     spaceId: string,
     collectionName: ItemType,
     item: T,
-    user: UserAccount
-  ): Promise<void> {
-    if (!isFirebaseConfigured() || !db || spaceId === 'personal') return;
+    user: UserAccount,
+    options?: SyncSaveOptions
+  ): Promise<SyncSaveResult<T>> {
+    if (!isFirebaseConfigured() || !db || spaceId === 'personal') {
+      return { status: 'saved', updatedAt: Date.now() };
+    }
 
     const itemRef = getDocRef(spaceId, collectionName, item.id, user.uid);
-    if (!itemRef) return;
+    if (!itemRef) return { status: 'saved', updatedAt: Date.now() };
 
     const keyHex = await CircleCrypto.getCircleKey(spaceId);
     if (!keyHex) {
@@ -153,14 +190,54 @@ export const ItemsSyncService = {
       );
     }
 
-    const { id, createdAt, createdBy, updatedBy, spaceId: _s, ...sensitiveFields } = item as T & {
-      spaceId?: string;
-    };
+    let itemToWrite: Record<string, any> = { ...item };
+
+    if (options?.isEdit) {
+      let remoteSnap;
+      try {
+        remoteSnap = await getDoc(itemRef);
+      } catch {
+        remoteSnap = null; // Offline: skip conflict check and let write queue
+      }
+
+      if (remoteSnap) {
+        if (!remoteSnap.exists()) {
+          return { status: 'deleted' };
+        }
+
+        const rawRemote = remoteSnap.data() as EncryptedDocEnvelope;
+        const remoteItem = decryptRemoteDoc(item.id, spaceId, rawRemote, keyHex);
+
+        if (options.mergeOnlyFields?.length) {
+          const patched = { ...remoteItem };
+          for (const field of options.mergeOnlyFields) {
+            patched[field] = (item as Record<string, any>)[field];
+          }
+          itemToWrite = patched;
+        } else if (
+          options.baseUpdatedAt &&
+          (rawRemote.updatedAt || 0) > options.baseUpdatedAt &&
+          remoteItem.updatedBy?.id !== user.uid
+        ) {
+          if (collectionName === 'tasks' && hasOnlyCompletionChanged(itemToWrite, remoteItem)) {
+            itemToWrite.completed = remoteItem.completed;
+          } else {
+            return {
+              status: 'conflict',
+              remoteItem: remoteItem as T,
+              editorName: remoteItem.updatedBy?.name || remoteItem.createdBy?.name || 'Another member',
+            };
+          }
+        }
+      }
+    }
+
+    const { id, createdAt, createdBy, updatedBy, spaceId: _s, ...sensitiveFields } = itemToWrite;
 
     const hasRealAuthor = Boolean(createdBy?.id && createdBy.id !== 'user_local');
-    const resolvedAuthorId = hasRealAuthor ? createdBy!.id : user.uid;
+    const resolvedAuthorId = hasRealAuthor ? createdBy.id : user.uid;
     const resolvedAuthorName = hasRealAuthor
-      ? createdBy!.name || user.displayName || 'Member'
+      ? createdBy.name || user.displayName || 'Member'
       : user.displayName || 'Member';
 
     const encryptedPayload = CircleCrypto.encryptObject(
@@ -174,6 +251,7 @@ export const ItemsSyncService = {
       keyHex
     );
 
+    const now = Date.now();
     await setDoc(
       itemRef,
       {
@@ -182,11 +260,13 @@ export const ItemsSyncService = {
         isEncrypted: true,
         encryptedPayload,
         createdBy: { id: resolvedAuthorId, name: 'Encrypted' },
-        createdAt: createdAt || Date.now(),
-        updatedAt: Date.now(),
+        createdAt: createdAt || now,
+        updatedAt: now,
       },
       { merge: true }
     );
+
+    return { status: 'saved', updatedAt: now };
   },
 
   async syncDeleteItem(

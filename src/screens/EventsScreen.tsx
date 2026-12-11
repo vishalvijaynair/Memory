@@ -61,6 +61,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
   };
 
   const handleSaveEvent = async (eventData: Partial<EventItem>) => {
+    const baseUpdatedAt = editingEvent ? editingEvent.updatedAt ?? editingEvent.createdAt : undefined;
     const toSave: EventItem = {
       ...(eventData as EventItem),
       spaceId: eventData.spaceId || activeSpaceId,
@@ -68,7 +69,7 @@ export const EventsScreen: React.FC<EventsScreenProps> = ({
       updatedBy: editingEvent ? buildEditorAuthor() : undefined,
       updatedAt: editingEvent ? Date.now() : undefined,
     };
-    const updated = await StorageService.saveEvent(toSave);
+    const updated = await StorageService.saveEvent(toSave, baseUpdatedAt);
     setEvents(updated);
     setEditingEvent(null);
   };

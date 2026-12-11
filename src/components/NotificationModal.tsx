@@ -21,6 +21,7 @@ import { NotificationService } from '../services/notifications';
 import { RemindersService } from '../services/reminders';
 import { ReminderItem, ReminderCategory } from '../types';
 import { StorageService } from '../services/storage';
+import { useSpaces } from '../context/SpacesContext';
 import colors from '../constants/colors';
 import { METRICS } from '../constants/styles';
 import { SCREENS, ScreenType } from '../constants/screens';
@@ -39,10 +40,15 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
   onRefreshHomeScreen,
 }) => {
   const insets = useSafeAreaInsets();
+  const { activeSpaceId, isVaultUnlocked, vaultSettings, isCloudUnlocked } = useSpaces();
   const [reminders, setReminders] = useState<ReminderItem[]>([]);
   const [activeFilter, setActiveFilter] = useState<'all' | ReminderCategory>('all');
   const [loading, setLoading] = useState(true);
   const [hasSystemPermission, setHasSystemPermission] = useState(true);
+
+  const isActiveSpaceLocked =
+    (activeSpaceId === 'personal' && vaultSettings.isPinSet && !isVaultUnlocked) ||
+    (activeSpaceId === 'cloud_personal' && !isCloudUnlocked);
 
   useEffect(() => {
     if (visible) {
@@ -57,7 +63,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
 
       return () => sub.remove();
     }
-  }, [visible]);
+  }, [visible, activeSpaceId, isActiveSpaceLocked]);
 
   const checkSystemPermission = async () => {
     const granted = await NotificationService.checkPermissions();
@@ -89,7 +95,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
 
   const loadReminders = async () => {
     setLoading(true);
-    const items = await RemindersService.getReminders();
+    const items = await RemindersService.getReminders(activeSpaceId, isActiveSpaceLocked);
     setReminders(items);
     setLoading(false);
   };

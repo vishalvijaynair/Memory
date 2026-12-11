@@ -15,11 +15,17 @@ import emojis from '../constants/emojis';
 const SORT_ORDER: Record<ReminderCategory, number> = { overdue: 0, today: 1, upcoming: 2 };
 
 export const RemindersService = {
-  async getReminders(): Promise<ReminderItem[]> {
-    const [tasks, events] = await Promise.all([
+  async getReminders(spaceId?: string, isLocked: boolean = false): Promise<ReminderItem[]> {
+    if (isLocked) return [];
+
+    const targetSpaceId = spaceId || 'personal';
+    const [allTasks, allEvents] = await Promise.all([
       StorageService.getTasks(),
       StorageService.getEvents(),
     ]);
+
+    const tasks = allTasks.filter((t) => (t.spaceId || 'personal') === targetSpaceId);
+    const events = allEvents.filter((e) => (e.spaceId || 'personal') === targetSpaceId);
 
     const items: ReminderItem[] = [];
 
@@ -58,8 +64,8 @@ export const RemindersService = {
     });
   },
 
-  async hasPendingAlerts(): Promise<boolean> {
-    const reminders = await this.getReminders();
+  async hasPendingAlerts(spaceId?: string, isLocked: boolean = false): Promise<boolean> {
+    const reminders = await this.getReminders(spaceId, isLocked);
     return reminders.length > 0;
   },
 };
